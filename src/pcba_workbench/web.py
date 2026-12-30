@@ -28,6 +28,7 @@ RENDER_ORDER = [
 ]
 REPORT_ORDER = [
     ("coverage.md", "覆盖率报告"), ("validation.md", "校验报告"),
+    ("clearance.md", "干涉与间隙预检"),
     ("missing-unvalidated.md", "缺失与未校验清单"), ("diff-latest.md", "最新差异"),
 ]
 ALLOWED_MEDIA_ROOTS = {"renders", "exports", "model", "reports", "revisions", "sources"}
@@ -36,6 +37,7 @@ REPORT_FILES = {name for name, _ in REPORT_ORDER}
 MIME_OVERRIDES = {
     ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
     ".stl": "model/stl", ".step": "model/step", ".stp": "model/step",
+    ".glb": "model/gltf-binary", ".html": "text/html; charset=utf-8",
     ".sc": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8",
     ".csv": "text/csv; charset=utf-8", ".json": "application/json; charset=utf-8",
 }
@@ -195,7 +197,7 @@ def project_detail(workspace_dir: str | Path, project_id: str) -> dict[str, Any]
             "step": f"/media/{project_id}/exports/pcba.step",
             "stl": f"/media/{project_id}/exports/pcba.stl",
             **{f["kind"]: f"/media/{project_id}/{f['path']}" for f in files
-               if f["kind"] in api.EXTRA_FORMATS or f["kind"] == "sldasm"},
+               if f["kind"] in api.EXTRA_FORMATS or f["kind"] in {"sldasm", "dossier"}},
         },
     }
 
@@ -324,7 +326,10 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         self.send_response(200)
         self.send_header("Content-Type", ctype)
-        if suffix == ".html":
+        if path.name == "dossier.html":
+            self.send_header("Content-Security-Policy", "default-src 'none'; img-src data:; "
+                             "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        elif suffix == ".html":
             self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; "
                              "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'")
         self.send_header("Content-Length", str(size))
@@ -418,7 +423,7 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                 if name not in REPORT_FILES:
                     self._not_found("报告未开放")
                     return
-                text = _read_text(project_dir / "reports" / name)
+                text = _read_text(api.safe_path(project_dir, "reports", name))
                 if text is None:
                     self._not_found("报告不存在")
                     return
@@ -433,7 +438,8 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                     self._json(404, {"error": str(exc)})
                     return
                 rel_path = Path(rel)
-                if rel_path.is_absolute() or ".." in rel_path.parts or not rel_path.parts:
+                if (rel_path.is_absolute() or ".." in rel_path.parts or not rel_path.parts
+                        or "\\" in rel or ":" in rel or "\0" in rel):
                     self._not_found("路径非法")
                     return
                 target = (project_dir / rel_path).resolve()
@@ -443,10 +449,13 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                     self._not_found("路径非法")
                     return
                 # Restrict to known artifact roots and a safe suffix allowlist.
-                if target == project_dir:
+                if target == project_dir or target != project_dir / rel_path:
                     self._not_found()
                     return
                 root_name = target.parts[len(project_dir.parts)]
+                if rel in (api.OUTPUTS["dossier"], api.OUTPUTS["glb"]):
+                    self._serve_file(target)
+                    return
                 if target.suffix.lower() in (".sldasm", ".sldprt"):
                     if target.parent != project_dir / "exports" or not any(
                             p == target for _, p in api.solidworks_files(project_dir)):
@@ -455,7 +464,8 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                 elif root_name not in ALLOWED_MEDIA_ROOTS or target.suffix.lower() not in {".png", ".stl", ".step", ".stp", ".sc", ".md", ".json", ".csv", ".xlsx", ".3mf", ".obj"}:
                     self._not_found("文件未开放")
                     return
-                if root_name == "reports" and target.suffix.lower() != ".md":
+                if root_name.lower() == "reports" and (target.parent != project_dir / "reports" or
+                        (target.name not in REPORT_FILES and not re.fullmatch(r"diff-[\w.-]+\.md", target.name))):
                     self._not_found("文件未开放")
                     return
                 self._serve_file(target)

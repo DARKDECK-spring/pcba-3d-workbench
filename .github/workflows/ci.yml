@@ -41,4 +41,6 @@ jobs:
           python -m unittest -v \
             tests.test_exchange_parser tests.test_easyeda_adapter \
             tests.test_geometry tests.test_workbench_web \
+            tests.test_wave9a_clearance_glb_eagle.PortableTests \
+            tests.test_wave9b_ui_clearance_exports.PortableTests \
             tests.test_wave8_ui_integration.Wave8Tests.test_standard_thickness_preview_and_queue

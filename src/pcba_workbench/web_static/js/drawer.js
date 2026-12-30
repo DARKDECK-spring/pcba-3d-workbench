@@ -1,5 +1,5 @@
 import {state as s, instances, switchTab, on, update, emit, selectInstance} from './state.js';
-import {api,post} from './api.js';
+import {api,post,project} from './api.js';
 import {tabs,jobName,toolText} from './panels.js';
 import {size} from './inspector.js';
 import {renderMarkdown} from './markdown.js';
@@ -64,14 +64,65 @@ function bom(root) {
   };
   drawRows();
 }
+const findingNames={component_overlap:'器件干涉',hole_clearance:'安装孔间隙',board_overhang:'板边悬挑'};
+const directions={left:'左',right:'右',top:'上',bottom:'下'};
+function reading(f) {
+  if(f.kind==='component_overlap') return `最小穿透 ${display(f.min_penetration_mm)} · XYZ ${display(f.penetration_mm)}`;
+  if(f.kind==='hole_clearance') {
+    const h=f.hole;
+    return `${f.intrudes_hole?'侵占孔区':'净距'} ${display(f.clearance_mm)} · Ø${display(h.diameter_mm)} ${display([h.x_mm,h.y_mm])}`;
+  }
+  return Object.entries(f.overhang_mm).map(([side,value])=>esc(directions[side])+' '+display(value)).join(' · ');
+}
+function clearancePanel(body) {
+  const scene=s.scene, data=scene.clearance;
+  if(!data) {body.textContent='此项目暂无预检数据';return;}
+  const stats={overlaps:'碰撞',hole_violations:'孔隙违规',overhangs:'悬挑',evaluated_instances:'已评估实例'};
+  const rows=data.findings.map(f=>[
+    f.severity==='warn'?badge('warn'):'<span class="badge blue"><i></i>提示</span>',
+    `<span class="${f.severity==='info'?'blue':esc(f.kind)}">${esc(findingNames[f.kind])}</span>`,
+    esc(f.refs?.join(' / ')||f.refdes),reading(f),
+    f.involves_approx?'<span class="approx">含近似 · 未校验</span>':'否',
+    (f.instance_ids||[f.instance_id]).map((id,index,ids)=>btn('focusClearance',index?f.refs[index]:'定位','fit',
+      JSON.stringify([id,...ids.filter(other=>other!==id)]),'blue','定位 '+(f.refs?.[index]||f.refdes))).join('')
+  ]);
+  body.innerHTML=`<form id="clearance-controls" class="row wrap">
+    <div class="row wrap">${Object.entries(stats).map(([k,label])=>
+      `<span class="stat">${label} <b>${display(data.summary[k])}</b></span>`).join('')}</div>
+    <label class="row">孔安全间隙 mm<input name="hole_keepout_mm" required min="0" step="any" type="number" value="${esc(data.hole_keepout_mm)}">
+      </label><button class="primary" type="submit">重算</button>
+    </form>
+    <small class="clearance-note">基于包络的机械预检 · 已发布图层与已保存摆放 · 近似件未经厂家精度校验</small>
+    ${rows.length?table(['级别','类型','位号','实测值 / mm','涉及近似件','操作'],rows):
+      `<div class="empty">${data.summary.evaluated_instances?'当前阈值下未发现包络冲突':'无可评估的可见模型包络'}</div>`}`;
+  const form=$('#clearance-controls',body);
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const field=form.elements.hole_keepout_mm;
+    if(!form.reportValidity()||form.hasAttribute('aria-busy')) return;
+    const query=new URLSearchParams({hole_keepout_mm:field.value});
+    form.setAttribute('aria-busy','true');
+    field.disabled=true;
+    try {
+      const result=await api(project('/clearance?'+query));
+      if(s.scene!==scene||!form.isConnected) return;
+      scene.clearance=result;
+      emit('clearance',result);
+      clearancePanel(body);
+      toast('已重算 · 当前视图预检告警 '+result.summary.warnings);
+    } catch(err) {fail(err);}
+    finally {field.disabled=false; form.removeAttribute('aria-busy');}
+  };
+}
 async function reports(root) {
   const row=s.detail.reports.find(r=>r.name===report);
-  if(!row) report='';
-  root.innerHTML=`<div class="row tools">${segments('report',{'':'校验检查项',...Object.fromEntries(s.detail.reports.map(r=>[r.name,r.label]))},report)}
-    ${row?`<a class="end" download href="${esc(row.url)}">下载 Markdown</a>`:
+  if(!row&&report!=='clearance') report='';
+  root.innerHTML=`<div class="row tools">${segments('report',{'':'校验检查项',clearance:'干涉与间隙',...Object.fromEntries(s.detail.reports.map(r=>[r.name,r.label]))},report)}
+    ${report==='clearance'?'':row?`<a class="end" download href="${esc(row.url)}">下载 Markdown</a>`:
     `<select id="check-filter" class="end">${options({'':'全部结果',fail:'失败',warn:'警告',not_evaluated:'未评估',pass:'通过'},checkFilter)}</select>`}</div>
     <div class="scroll grow" id="report-body"></div>`;
   const body=$('#report-body');
+  if(report==='clearance') return clearancePanel(body);
   if(row) {
     body.classList.add('markdown');
     body.innerHTML=renderMarkdown(await api(row.url));
@@ -156,6 +207,7 @@ export function initDrawer() {
   on('jobs',history);
   on('batches',history);
   register({
+    clearance:()=>{report='clearance';switchTab('reports');},
     locate:()=>{
       if(!filtered().some(i=>i.instance_id===s.selectedInstanceId)) filter=defaults();
       switchTab('bom');

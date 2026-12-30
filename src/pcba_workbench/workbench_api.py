@@ -1,7 +1,6 @@
 """Workbench operations shared by HTTP handlers, independent of the desktop shell."""
 from __future__ import annotations
 
-import json
 import math
 import re
 import shutil
@@ -11,44 +10,31 @@ from pathlib import Path
 
 from .adapters.exchange_package import preview_exchange_package
 from .adapters.kicad_pcb import preview_kicad_pcb
+from .adapters.eagle_brd import preview_eagle_brd
 from .adapters.solidworks_com import verify_ole2_solidworks_file
 from .adapters.solidcraft_cli import SolidCraftCLI
 from .bridge import DEFAULT_KNOWLEDGE, ROOT, parse_input
+from .clearance import analyze_clearance
 from .custom_models import (PARAMETRIC_TEMPLATES, bind_custom_step, create_parametric_custom_part,
                             load_custom_bindings, match_custom_model, safe_path,
                             unbind_custom_model, verify_custom_model)
 from .diffing import compare_revisions, revision_file
 from .doctor import detect_environment, load_settings, save_settings
-from .domain import DesignSnapshot, ManualOverride, ModelBinding
+from .domain import ManualOverride, ModelBinding
 from .errors import InputError, ModelResolveError, ProjectError, ToolError
+from .exporters.glb import export_stl_to_glb
+from .exporters.html_dossier import export_html_dossier
 from .geometry import classify_instance_layers, flat3x4, placement_matrix, silkscreen_metadata
 from .model_library import (delete_cached_model, list_cached_models, list_parametric_families,
                             purge_unused_cache)
 from .pipeline import (DEFAULT_FEATURE_TREE_MODE, DEFAULT_LAYER_SELECTION, EXTRA_FORMATS,
+                       PROJECT_ID_RE, _read_json as read_json, project_path, published_design as design,
                        clear_manual_overrides, list_project_revisions, load_manual_overrides,
                        save_manual_overrides)
 
-PROJECT_ID_RE = re.compile(r"[a-z0-9][a-z0-9-]*")
-OUTPUTS = {"sc": "model/model.sc", **{ext: f"exports/pcba.{ext}" for ext in ("step", "stl", "3mf", "obj")}}
+OUTPUTS = {"sc": "model/model.sc", "dossier": "reports/dossier.html",
+           **{ext: f"exports/pcba.{ext}" for ext in ("step", "stl", *sorted(EXTRA_FORMATS))}}
 GROUPS = {"renders": {".png"}, "reports": {".md", ".csv", ".json"}}
-
-
-def project_path(workspace, pid):
-    if not PROJECT_ID_RE.fullmatch(pid) or Path(pid).is_reserved():
-        raise ProjectError("非法项目 ID")
-    folder = Path(workspace).resolve() / "projects" / pid
-    if folder.resolve() != folder or not (folder / "baseline.json").is_file():
-        raise ProjectError(f"项目不存在或路径非法 {pid}")
-    return folder
-
-
-def read_json(path):
-    return json.loads(path.read_text(encoding="utf-8-sig"))
-
-
-def design(folder, baseline=None):
-    baseline = baseline or read_json(folder / "baseline.json")
-    return DesignSnapshot.from_dict(read_json(revision_file(folder, baseline["revision_id"])))
 
 
 def project_options(baseline):
@@ -61,6 +47,23 @@ def project_options(baseline):
 
 def overrides(folder):
     return {key: asdict(row) for key, row in load_manual_overrides(folder).items()}
+
+
+def project_clearance(workspace_dir, project_id, hole_keepout_mm=1.0):
+    folder = project_path(workspace_dir, project_id)
+    baseline = read_json(folder / "baseline.json")
+    return analyze_clearance(design(folder, baseline), baseline.get("model_bindings", {}),
+                             layer_selection=baseline.get("layer_selection"),
+                             manual_overrides=load_manual_overrides(folder), hole_keepout_mm=hole_keepout_mm)
+
+
+def export_project_glb(workspace_dir, project_id):
+    folder = project_path(workspace_dir, project_id)
+    stl = safe_path(folder, OUTPUTS["stl"])
+    if not stl.is_file():
+        raise ProjectError("缺少已发布的 exports/pcba.stl")
+    return export_stl_to_glb(stl, safe_path(folder, OUTPUTS["glb"]),
+                             board_thickness_mm=design(folder).board.thickness_mm)
 
 
 def project_scene(workspace_dir, project_id):
@@ -100,7 +103,9 @@ def project_scene(workspace_dir, project_id):
     silk = safe_path(folder, "exports", "silkscreen_2d.json")
     overlay = read_json(silk) if silk.is_file() else silkscreen_metadata(board, snapshot.instances, rectangles, poses)
     return dict(project_id=project_id, revision_id=baseline["revision_id"], board=asdict(board),
-                **project_options(baseline), silkscreen_2d=overlay, instances=items)
+                **project_options(baseline), silkscreen_2d=overlay, instances=items,
+                clearance=analyze_clearance(snapshot, models, layer_selection=baseline.get("layer_selection"),
+                                            manual_overrides=manual))
 
 
 def change_overrides(folder, method, payload, query):
@@ -145,6 +150,8 @@ def preview_input(input_path, adapter="exchange_package", column_mapping=None, d
     path = Path(input_path).expanduser().resolve()
     if adapter == "kicad_pcb":
         return preview_kicad_pcb(path, default_thickness_mm=default_thickness_mm)
+    if adapter == "eagle_brd":
+        return preview_eagle_brd(path, default_thickness_mm=default_thickness_mm)
     package = adapter == "exchange_package" or (adapter == "easyeda_std" and path.suffix.lower() != ".json")
     if package:
         data = preview_exchange_package(path)
@@ -305,13 +312,15 @@ def read_api(server, path, query):
         return dict(models=models, custom_models=custom, families=families,
                     summary=dict(total=len(models), custom=len(custom), families=len(families),
                                  counts=dict(Counter(m["status"] for m in models))))
-    match = re.fullmatch(r"/api/project/([^/]+)/(scene|overrides|revisions|diff)", path)
+    match = re.fullmatch(r"/api/project/([^/]+)/(scene|clearance|overrides|revisions|diff)", path)
     if not match:
         return None
     pid, op = match.groups()
     folder = project_path(workspace, pid)
     if op == "scene":
         return project_scene(workspace, pid)
+    if op == "clearance":
+        return project_clearance(workspace, pid, float(query.get("hole_keepout_mm", 1.0)))
     if op == "overrides":
         return dict(overrides=overrides(folder))
     if op == "revisions":
@@ -362,7 +371,7 @@ def write_api(server, method, path, payload, query):
             return dict(unbound=unbind_custom_model(workspace, **payload))
         if path == "/api/doctor/smoke":
             return dict(doctor=detect_environment(workspace, True, solidcraft_cli=server.solidcraft_cli))
-    match = re.fullmatch(r"/api/project/([^/]+)(?:/(overrides|export-bundle))?", path)
+    match = re.fullmatch(r"/api/project/([^/]+)(?:/(overrides|export-bundle|export-glb|export-dossier))?", path)
     if not match:
         return None
     pid, op = match.groups()
@@ -374,6 +383,13 @@ def write_api(server, method, path, payload, query):
         return dict(project_id=pid, deleted=True)
     if method == "POST" and op == "export-bundle":
         return export_bundle(folder, **payload)
+    if method == "POST" and op in ("export-glb", "export-dossier"):
+        if payload:
+            raise InputError("此导出接口不接受参数")
+        kind = op.removeprefix("export-")
+        export = export_project_glb if kind == "glb" else export_html_dossier
+        result = export(workspace, pid)
+        return dict(**result, url=f"/media/{pid}/{OUTPUTS[kind]}")
     if method in ("PUT", "DELETE") and op == "overrides":
         return change_overrides(folder, method, payload, query)
     return None

@@ -48,6 +48,7 @@ function shortcut(e) {
       else if(key==='m') run('toggleMeasure');
       else if(key==='x') run('toggleClip');
       else if(key==='g') run('toggleGrid');
+      else if(key==='c'&&!e.metaKey) run('toggleClearance');
       else if(key==='i') run('isolate');
     }
     if(s.interactive&&s.detail) {

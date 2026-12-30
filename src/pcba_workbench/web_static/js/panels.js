@@ -76,10 +76,12 @@ function tree() {
 }
 function stage() {
   const d=s.detail, c=d?.coverage, n=c?.counts||{};
+  const count=s.scene?.clearance?.summary.warnings||0;
   $('#modes').innerHTML=`<div class="row modes">${Object.entries(modes).map(([k,[l,i]])=>btn('mode',l,i,k,k===s.viewportMode?'active':'')).join('')}</div>
     ${d?`<div class="row metrics"><span title="总覆盖（含自动近似） · ${esc(c.total_covered)}/${esc(c.denominator)}">总覆盖 <b class="blue">${pct(c.total_coverage_pct)}</b></span>
     <span title="自动近似与有来源待校验件均不计入">已校验覆盖 <b>${pct(c.verified_coverage_pct)}</b></span><span class="${n.missing?'missing':''}">缺失 <b>${esc(n.missing??'—')}</b></span>
-    ${badge(d.validation.overall)}</div>`:''}`;
+    ${badge(d.validation.overall)}
+    ${count?btn('clearance','预检告警 '+count,'warning','','clearance-kpi','基于包络的机械预检 · 查看干涉与间隙'):''}</div>`:''}`;
   const warnings=[];
   if(n.missing) warnings.push(`${n.missing} 件缺失几何（${instances().filter(i=>i.status==='missing').map(i=>i.refdes).join('、')}）`);
   if(n.approx_unverified) warnings.push(`${n.approx_unverified} 件自动近似，未校验`);
@@ -168,6 +170,7 @@ export function initPanels() {
   on('layerVisibility',tree);
   on('theme',commands);
   on('viewportMode',stage);
+  on('clearance',stage);
   on('online',status);
   on('doctor',status);
   on('jobs',jobs);

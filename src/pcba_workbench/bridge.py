@@ -22,6 +22,7 @@ from .adapters.easyeda_pro import normalize_raw
 from .adapters.solidcraft_cli import SolidCraftCLI
 from .adapters.easyeda_std import parse_easyeda_std
 from .adapters.kicad_pcb import parse_kicad_pcb
+from .adapters.eagle_brd import parse_eagle_brd
 from .adapters import solidworks_com
 from .adapters.exchange_package import parse_package
 from .custom_models import safe_path
@@ -88,11 +89,13 @@ def _extract_drill_from_zip(zip_base64: str, out_dir: Path) -> tuple[Path | None
         return None, f"钻孔 zip 解析失败，将不提取安装孔：{exc}"
 
 
-ADAPTERS = {"exchange_package", "easyeda_std", "snapshot", "kicad_pcb"}
+ADAPTERS = {"exchange_package", "easyeda_std", "snapshot", "kicad_pcb", "eagle_brd"}
 BUILD_KEYS = {"layer_selection", "feature_tree_mode", "export_quality", "extra_exports"}
 
 
 def parse_input(input_path, adapter="exchange_package", column_mapping=None, *, default_thickness_mm=1.6):
+    if adapter == "eagle_brd":
+        return parse_eagle_brd(input_path, default_thickness_mm=default_thickness_mm)
     if adapter == "kicad_pcb":
         return parse_kicad_pcb(input_path, default_thickness_mm=default_thickness_mm)
     if adapter == "exchange_package":
@@ -226,7 +229,7 @@ class JobManager:
             return self.get(job["id"])
 
     def _submit_build(self, kind, project_name, input_path, adapter, source_dir, column_mapping, options):
-        thickness = options.pop("default_thickness_mm", 1.6) if adapter in ("kicad_pcb", "easyeda_std") else 1.6
+        thickness = options.pop("default_thickness_mm", 1.6) if adapter in ("kicad_pcb", "easyeda_std", "eagle_brd") else 1.6
         if not isinstance(project_name, str) or not project_name.strip() or len(project_name) > 80:
             raise ProjectError("请输入有效项目名")
         project_id = slugify(project_name)

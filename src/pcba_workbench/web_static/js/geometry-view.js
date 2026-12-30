@@ -105,6 +105,97 @@ function pointInPoly(px, py, poly) {
   return inside;
 }
 
+function clearanceButton() {
+  return `<button type="button" data-action="toggleClearance" title="基于包络的机械预检 · 切换干涉高亮 (C)">
+    干涉<b class="clearance-count" hidden></b></button>`;
+}
+
+function syncClearance(root) {
+  const toggle = $('[data-action=toggleClearance]',root);
+  const count = s.scene.clearance?.summary.warnings || 0;
+  toggle.classList.toggle('active',s.showClearance);
+  toggle.setAttribute('aria-pressed',String(s.showClearance));
+  const badge = $('.clearance-count',toggle);
+  badge.hidden = !count;
+  badge.textContent = String(count);
+}
+
+// Both renderers consume the same world-space findings. Never infer collisions from pixels.
+function* clearanceMarks(items, plan=false) {
+  if (!s.showClearance || !s.scene.clearance?.findings.length) return;
+  const byId = new Map(items.map(i=>[i.instance_id,i]));
+  const holes = new Set();
+  for (const f of s.scene.clearance.findings) {
+    const ids = f.instance_ids || [f.instance_id];
+    if ((!plan && f.severity !== 'warn') || !ids.every(id=>byId.has(id))) continue;
+    if (s.isolatedInstanceId && !ids.includes(s.isolatedInstanceId)) continue;
+    if (f.kind === 'component_overlap') {
+      yield {kind:f.kind, ...f.overlap_bbox, label:'干涉 · '+f.refs.join(' / ')};
+    } else if (f.kind === 'hole_clearance') {
+      const {x_mm:x, y_mm:y, diameter_mm:d} = f.hole;
+      const r = d/2 + f.keepout_mm;
+      const key = [x,y,r].join(',');
+      if (holes.has(key)) continue;
+      holes.add(key);
+      yield {kind:f.kind, x, y, r};
+    } else if (f.kind === 'board_overhang') {
+      const pts = corners(byId.get(f.instance_id));
+      const bound = fn => [0,1,2].map(k=>fn(...pts.map(p=>p[k])));
+      yield {kind:f.kind, info:f.severity==='info', min:bound(Math.min), max:bound(Math.max)};
+    }
+  }
+}
+
+function drawClearance(c, project, path, color, labels) {
+  if (!s.showClearance || !s.scene.clearance?.summary.warnings) return;
+  c.save();
+  c.lineWidth = 2;
+  c.setLineDash([6, 3]);
+  for (const mark of clearanceMarks(instances().filter(visible))) {
+    const line = color('--'+mark.kind);
+    c.beginPath();
+    c.strokeStyle = line;
+    if (mark.kind === 'hole_clearance') {
+      path(Array.from({length:64}, (_,j)=>{
+        const a = j*Math.PI/32;
+        return project([mark.x+mark.r*Math.cos(a), mark.y+mark.r*Math.sin(a), 0]);
+      }));
+    } else {
+      const [x,y,z] = mark.min, [X,Y,Z] = mark.max;
+      const points = [z,Z].flatMap(h=>[[x,y,h],[X,y,h],[X,Y,h],[x,Y,h]]).map(project);
+      path(points.slice(0,4));
+      path(points.slice(4));
+      for (let j=0;j<4;j++) {
+        c.moveTo(...points[j].slice(0,2));
+        c.lineTo(...points[j+4].slice(0,2));
+      }
+      if (mark.label) {
+        c.fillStyle = line;
+        c.globalAlpha = .23;
+        c.fill();
+        c.globalAlpha = 1;
+        const [cx] = project([(x+X)/2,(y+Y)/2,(z+Z)/2]);
+        labels.push({x:cx, y:Math.min(...points.map(p=>p[1]))-3, text:mark.label, line, selected:true});
+      }
+    }
+    c.stroke();
+  }
+  c.restore();
+}
+
+function planClearance(items) {
+  const marks = [];
+  for (const m of clearanceMarks(items,true)) {
+    if (m.kind === 'hole_clearance') {
+      marks.push(`<circle class="hole_clearance" cx="${esc(m.x)}" cy="${-m.y}" r="${esc(m.r)}"/>`);
+    } else {
+      const [x,y] = m.min, [X,Y] = m.max;
+      marks.push(`<rect class="${esc(m.kind)}${m.info?' port-info':''}" x="${esc(x)}" y="${-Y}" width="${X-x}" height="${Y-y}"/>`);
+    }
+  }
+  return marks.length ? `<g class="clearance-marks" aria-label="基于包络的机械预检">${marks.join('')}</g>` : '';
+}
+
 /* ----------------------------------------------------------- 3D Overlay Canvas */
 export function drawOverlay(viewer, mvp, view) {
   const canvas = viewer.overlay;
@@ -165,6 +256,7 @@ export function drawOverlay(viewer, mvp, view) {
       labels.push({ x: (x + right) / 2, y, text: i.refdes + (ghost ? ' · 缺失' : i.override ? ' · 临时' : ''), line, selected: selectedNow });
     }
   }
+  drawClearance(c, project, path, color, labels);
   // 3D Measurement line between two picked components
   const mp = viewer._measurePair || [];
   if (mp.length === 2) {
@@ -223,6 +315,7 @@ export function mount3D(root, Viewer) {
     <canvas id="overlay"></canvas>
     <canvas id="viewcube" title="点击立方体面切换视角"></canvas>
     <div class="cad-tools"><div class="floating row">
+      ${clearanceButton()}
       ${Object.entries(views).map(([k, l]) => btn('angle', l, k === 'iso' ? 'cube' : '', k)).join('')}
       ${btn('angle', '', 'fit', 'iso', '', '复位视角')}
       <span class="sep"></span>
@@ -245,7 +338,7 @@ export function mount3D(root, Viewer) {
       <label class="check"><input type="checkbox" id="clip-flip">翻转</label>
     </div>
     <div class="cad-footer"><small class="view-stat"></small>
-    <div class="view-note">${esc('旋转 · 右键菜单 / 拖动平移 · G 网格 · I 孤立')}</div></div>
+    <div class="view-note">基于包络的机械预检 · C 干涉 · G 网格 · I 孤立</div></div>
     <div class="loading">正在读取 STL…</div></div>`;
 
   const canvas = $('#mesh', root), status = $('.loading', root), cube = $('#viewcube', root);
@@ -315,6 +408,7 @@ export function mount3D(root, Viewer) {
 
   function sync() {
     updateIsolation(root);
+    syncClearance(root);
     if (!viewer) return;
     tip.hidden = true;
     viewer.showGrid = s.showGrid;
@@ -429,7 +523,7 @@ export function mount3D(root, Viewer) {
       viewer.setClip({ value: v });
     };
     clipFlip.onchange = () => viewer.setClip({ flip: clipFlip.checked });
-  } catch (err) { error(err); }
+  } catch (err) { syncClearance(root); error(err); }
 
   return {
     update: sync,
@@ -451,6 +545,7 @@ export function mount2D(root) {
   root.innerHTML = `<div class="stage-grid">
     <svg id="plan" aria-label="器件包络俯视图"></svg>
     <div class="cad-tools"><div class="row floating">
+      ${clearanceButton()}
       ${['all:全部', 'top:顶层', 'bottom:底层'].map(p => { const [k, l] = p.split(':'); return `<button type="button" data-side="${k}" class="${k === 'all' ? 'active' : ''}">${l}</button>`; }).join('')}
       <span class="sep"></span>
       ${btn('zoomOut', '', 'minus', '', '', '缩小')}<span id="zoom-value" style="font:11px var(--mono);padding:0 4px"></span>${btn('zoomIn', '', 'new', '', '', '放大')}${btn('fitPlan', '', 'fit', '', '', '复位')}
@@ -461,7 +556,7 @@ export function mount2D(root) {
     </div>
     <div class="isolation" hidden></div>
     <div class="measure-hud" id="hud-2d" hidden></div></div>
-    <div class="view-note">俯视平面 · 拖拽空白平移 · 滚轮缩放 · 虚线为底层 · 琥珀箭头为临时覆盖</div></div>`;
+    <div class="view-note">基于包络的机械预检 · C 干涉 · 虚线为底层 · 琥珀箭头为临时覆盖</div></div>`;
 
   const svg = $('#plan', root), hud = $('#hud-2d', root);
 
@@ -515,17 +610,18 @@ export function mount2D(root) {
 
     svg.innerHTML = grid +
       (s.layerVisibility.board ? `<rect x="${-w / 2}" y="${-h / 2}" width="${+w}" height="${+h}" rx="${+b.corner_radius_mm || 0}" class="board"/>
-        ${b.holes.map(hole => `<circle class="hole" cx="${+hole.x_mm}" cy="${-hole.y_mm}" r="${hole.diameter_mm / 2}"><title>Ø${hole.diameter_mm} mm (${hole.x_mm}, ${hole.y_mm})</title></circle>`).join('')}` : '') +
-      `<path class="axis" d="M${-w * 0.55} 0h${w * 1.1}M0 ${-h * 0.55}v${h * 1.1}"/>` + ghosts + items + ruler;
+        ${b.holes.map(hole => `<circle class="hole" cx="${+hole.x_mm}" cy="${-hole.y_mm}" r="${hole.diameter_mm / 2}"><title>Ø${esc(hole.diameter_mm)} mm (${esc(hole.x_mm)}, ${esc(hole.y_mm)})</title></circle>`).join('')}` : '') +
+      `<path class="axis" d="M${-w * 0.55} 0h${w * 1.1}M0 ${-h * 0.55}v${h * 1.1}"/>` +
+      ghosts + items + planClearance(dragging ? list.filter(i=>i.instance_id!==dragging.id) : list) + ruler;
   }
 
   function change(value) { cancelMotion?.(); zoom = Math.min(8, Math.max(0.4, value)); draw(); }
   function resetView() { cancelMotion?.(); zoom = 1; panX = 0; panY = 0; draw(); }
-  function focusSelected() {
+  function focusSelected(showBothSides=false) {
     const i = selected();
     if (!i) return toast('请先选中一个器件');
     cancelMotion?.();
-    if (sideFilter !== 'all' && sideFilter !== i.side) $('[data-side=all]',root).click();
+    if (sideFilter !== 'all' && (showBothSides || sideFilter !== i.side)) $('[data-side=all]',root).click();
     const [x,y] = center3D(i), [sx,sy,sz] = [panX,panY,zoom];
     const span = Math.hypot(...i.local_bbox_max.slice(0,2).map((n,k)=>n-i.local_bbox_min[k]));
     const scale = Math.max(1, Math.min(8, Math.min(w,h) / (2 * span)));
@@ -652,6 +748,7 @@ export function mount2D(root) {
 
   function sync() {
     updateIsolation(root);
+    syncClearance(root);
     const entering = isolated !== s.isolatedInstanceId && s.isolatedInstanceId;
     isolated = s.isolatedInstanceId;
     draw();

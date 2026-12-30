@@ -67,6 +67,9 @@ dl dd.prose { grid-column:1 / -1; text-align:left; background:var(--input); padd
 .file b { font:12px var(--mono); white-space:nowrap }
 .file small { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 #right :is([data-action=exportSld],[data-action=parametric]) { width:100%; margin:6px 0; border:var(--rule) }
+.quick-exports { margin-top:8px }
+.quick-exports button { flex:1 0 auto; border:var(--rule); background:var(--panel); color:var(--accent) }
+#deliveries .file-tools { flex:none }
 .file-tools { gap:0 }
 .file-tools :is(button,a):has(>svg:only-child) { width:23px; height:24px }
 .file-tools svg { width:14px }
@@ -141,6 +144,16 @@ dl dd.prose { grid-column:1 / -1; text-align:left; background:var(--input); padd
   .stage-grid .cad-footer { display:none }
   .stage-grid .floating-sub { bottom:6px }
 }
+@container (max-height:135px) {
+  #clip-bar { left:10px; right:100px; max-width:calc(100% - 110px); overflow-x:auto }
+  #clip-bar>span { display:none }
+}
+@container (max-width:450px) {
+  #clip-bar { left:8px; max-width:calc(100% - 18px); padding-inline:6px; gap:4px }
+}
+@container (max-height:135px) and (max-width:450px) {
+  #clip-bar { max-width:calc(100% - 108px) }
+}
 #plan :is(rect,circle,path,polygon,line) { stroke-width:1; vector-effect:non-scaling-stroke }
 #plan .grid-line { stroke:var(--grid); stroke-width:0.8 }
 #plan .board { fill:#0b846e35; stroke:#269c89; stroke-width:1.4 }
@@ -153,6 +166,43 @@ dl dd.prose { grid-column:1 / -1; text-align:left; background:var(--input); padd
 #plan .selected polygon,#plan polygon:hover { stroke:var(--highlight); stroke-width:2; fill:var(--highlight); fill-opacity:.52 }
 #plan text { fill:var(--fg); text-anchor:middle; dominant-baseline:central; pointer-events:none }
 #plan .axis { stroke:var(--sub); stroke-dasharray:4 5; opacity:.45 }
+/* Envelope preflight. The canvas reads the same theme tokens as the plan and table. */
+:root { --component_overlap:#ff646e; --hole_clearance:#ffce48; --board_overhang:#ff903e }
+[data-theme=light] { --component_overlap:#cc173d; --hole_clearance:#946400; --board_overhang:#bf4900 }
+.component_overlap { color:var(--component_overlap) }
+.hole_clearance { color:var(--hole_clearance) }
+.board_overhang { color:var(--board_overhang) }
+#plan .clearance-marks { pointer-events:none }
+#plan .clearance-marks>* { stroke:currentColor; stroke-width:2; stroke-dasharray:6 3; fill:currentColor; fill-opacity:.08 }
+#plan .clearance-marks .component_overlap { fill-opacity:.25 }
+#plan .clearance-marks .port-info { color:var(--accent); stroke-dasharray:2 3; fill:none }
+.clearance-count { font:600 11px/16px var(--mono); padding:0 4px; border-radius:8px; color:white; background:#be2543 }
+#modes .clearance-kpi {
+  font-size:11px; height:21px; border-radius:12px; color:var(--component_overlap);
+  background:color-mix(in srgb,currentColor 9%,var(--panel)); border:1px solid color-mix(in srgb,currentColor 38%,var(--line))
+}
+#modes .clearance-kpi:hover { background:var(--input); border-color:currentColor }
+.clearance-kpi svg { width:13px }
+@container (max-width:940px) {
+  #modes:has(.clearance-kpi) { flex-wrap:wrap }
+  #modes .metrics:has(.clearance-kpi) { width:100%; flex-wrap:wrap; gap:4px 9px; padding:0 5px }
+  .clearance-kpi { margin-left:auto }
+}
+@container (max-width:480px) {
+  .metrics:has(.clearance-kpi)>.badge { display:none }
+  #modes .modes { overflow-x:auto }
+}
+#clearance-controls { padding:5px 8px; font-size:11px; gap:5px }
+#clearance-controls .stat {
+  border-radius:12px; padding:2px 8px; color:var(--sub); background:var(--panel); border:var(--rule); white-space:nowrap
+}
+#clearance-controls b { color:var(--fg); margin-left:3px; font-family:var(--mono) }
+#clearance-controls label { margin-left:auto; white-space:nowrap }
+#clearance-controls input { width:74px; height:24px }
+#clearance-controls button { height:24px }
+.clearance-note { display:block; padding:0 9px 5px }
+#report-body:has(#clearance-controls) :is(th,td) { padding:3px 7px; white-space:nowrap }
+#report-body:has(#clearance-controls) td:last-child button { padding:0 5px; font-size:11px }
 .picture { display:flex; background:var(--bg) }
 .picture img { margin:auto; object-fit:contain; width:var(--zoom,100%); height:var(--zoom,100%); flex:none }
 #section input[type=number] { width:85px }

@@ -151,14 +151,14 @@ export function initViewport(Viewer) {
   const context = () => ({
     scene: s.scene, detail: s.detail, theme: s.theme, layerVisibility: { ...s.layerVisibility },
     selectedInstanceId: s.selectedInstanceId, isolatedInstanceId:s.isolatedInstanceId, showGrid:s.showGrid,
-    mode: s.viewportMode, selectInstance
+    mode: s.viewportMode, showClearance:s.showClearance, selectInstance
   });
   function mount() {
     handle?.dispose?.();
     handle = null;
     root.replaceChildren();
     if (!s.detail) {
-      root.innerHTML = `<div class="empty welcome"><strong>本地工作区</strong><p>${esc('导入 KiCad PCB、交换包、嘉立创标准版文件或 EDA 快照')}</p>${btn('new', '新建项目', 'new', '', 'primary write')}</div>`;
+      root.innerHTML = `<div class="empty welcome"><strong>本地工作区</strong><p>${esc('导入 Eagle / Fusion、KiCad、交换包、嘉立创标准版或 EDA 快照')}</p>${btn('new', '新建项目', 'new', '', 'primary write')}</div>`;
       return;
     }
     try { handle = mounts[s.viewportMode](root, context()); }
@@ -166,7 +166,8 @@ export function initViewport(Viewer) {
   }
   on('project', ({ changed }) => { if (changed) s.image = null; mount(); });
   on('viewportMode', mount);
-  for (const event of ['layerVisibility', 'theme', 'selectedInstanceId', 'isolatedInstanceId', 'showGrid']) on(event, () => handle?.update?.(context()));
+  for (const event of ['layerVisibility', 'theme', 'selectedInstanceId', 'isolatedInstanceId', 'showGrid',
+                       'showClearance', 'clearance']) on(event, () => handle?.update?.(context()));
   function geometryMode() {
     if (!['3d','2d'].includes(s.viewportMode)) update({viewportMode:'3d'});
   }
@@ -174,6 +175,20 @@ export function initViewport(Viewer) {
     angle: name => handle?.setView?.(name),
     focus: () => { geometryMode(); handle?.focusSelected?.(); },
     toggleGrid: () => update({showGrid:!s.showGrid}),
+    toggleClearance: () => update({showClearance:!s.showClearance}),
+    focusClearance: value => {
+      const ids = JSON.parse(value);
+      const layerVisibility = {...s.layerVisibility};
+      for (const item of s.scene.instances) {
+        if (ids.includes(item.instance_id)) for (const key of item.layers) layerVisibility[key] = true;
+      }
+      s.isolatedInstanceId = null;
+      s.showClearance = true;
+      update({layerVisibility});
+      selectInstance(ids[0]);
+      geometryMode();
+      handle?.focusSelected?.(ids.length>1);
+    },
     exitIsolation: () => update({isolatedInstanceId:null}),
     isolate: () => {
       if (!selected()) return toast('请先选中一个器件');

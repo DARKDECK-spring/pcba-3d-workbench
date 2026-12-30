@@ -4,7 +4,7 @@
 
 **An open, local-first, lightweight PCBA 3D reconstruction desktop workbench for mechanical fit, interference checks, and in-place revision updates.**
 
-[![Version](https://img.shields.io/badge/version-1.1.0-2563eb.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.2.0-2563eb.svg)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776ab.svg)](pyproject.toml)
 [![Core Deps](https://img.shields.io/badge/core%20deps-stdlib%20only-10b981.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-f59e0b.svg)](LICENSE)
@@ -61,6 +61,7 @@ Mechanical engineers need clean, trustworthy, lightweight 3D PCBA assemblies to 
 ### Interactive 3D CAD Viewport 2.0 & 2D Placement Editor
 - **Hardware-Accelerated WebGL 3D Viewport**:
   - Interactive top-right **3D ViewCube** + **220 ms smooth ease-out camera transitions** (`1–6` views, `F` focus).
+  - **Advisory mechanical preflight**: Press `C` to toggle red overlap boxes, amber hole keepouts and orange overhang markers in 3D and 2D. Click the warning count to adjust the hole margin, recalculate and focus a part. The live view uses bounding boxes, excludes missing models and leaves verification status unchanged.
   - **True 3D Perspective Millimeter Floor Grid** (5 mm / 10 mm subdivisions + world X/Y axes, `G` toggle).
   - **Shading & Projection Modes**: Shaded, X-Ray Translucent, Wireframe, Perspective / Orthographic toggle.
   - **60 fps GLSL Real-Time Cross-Section Slicing** (X / Y / Z axis slider with highlighted cut edge, `X` toggle).
@@ -74,6 +75,7 @@ Mechanical engineers need clean, trustworthy, lightweight 3D PCBA assemblies to 
 ### Multi-Format PCB Inputs
 - **EasyEDA Pro One-Click Bridge** ([`extensions/easyeda-pcba3d`](extensions/easyeda-pcba3d/)): Embedded localhost bridge (`127.0.0.1:8765`) + `.eext` extension for one-click send from EasyEDA Pro PCB Editor.
 - **KiCad 6 / 7 / 8 Native Adapter** ([`kicad_pcb.py`](src/pcba_workbench/adapters/kicad_pcb.py)): Pure-stdlib S-expression parser supporting rectangular & `gr_arc` rounded outlines, mounting holes, top/bottom Y-axis conversion, and DNP/fiducial/test-point exclusions.
+- **Eagle / Fusion Electronics**: Choose `.brd (XML)` when creating or rebuilding a project. Set a fallback thickness and preview the outline, corners, holes, exclusions and first five placements.
 - **EasyEDA Standard Edition Offline Reader** ([`easyeda_std.py`](src/pcba_workbench/adapters/easyeda_std.py)): Parses Standard PCB JSON and exported CSV/ZIP packages.
 - **Generic Exchange Package** ([`exchange_package.py`](src/pcba_workbench/adapters/exchange_package.py)): Folder or `.zip` containing Gerber RS-274X + Excellon drill + BOM (CSV/XLSX) + PnP CSV, with interactive column preview and custom column remapping.
 
@@ -86,7 +88,8 @@ Mechanical engineers need clean, trustworthy, lightweight 3D PCBA assemblies to 
 ### In-Place Rebuild, Batch Queue & Outputs
 - **In-Place Rebuild**: Preserves `model_project_id`, `model/model.sc` path, object names, and custom STEP bindings; backs up prior revisions under `history/`; discards temporary overrides cleanly and itemizes them in `diff-latest.md`.
 - **Layer-Selective Generation & Feature Tree Mode**: Toggle Board, Top/Bottom Components, Through-Hole Leads, Ports, and 2D Silkscreen; choose `closed_solid` or replayable `parametric_tree` (`model_script.json` + `parameters.json`).
-- **Outputs**: SolidCraft `.sc`, STEP, STL, optional 3MF / OBJ, optional **SolidWorks COM `.SLDASM/.SLDPRT`** export with mandatory OLE2 binary header validation (`D0 CF 11 E0 A1 B1 1A E1`), orthographic renders, and Markdown/CSV/JSON reports.
+- **Outputs**: SolidCraft `.sc`, STEP, STL, optional 3MF / OBJ / GLB, optional **SolidWorks COM `.SLDASM/.SLDPRT`** export with mandatory OLE2 binary header validation (`D0 CF 11 E0 A1 B1 1A E1`), orthographic renders, and Markdown/CSV/JSON reports.
+- **Board deliverables**: Press `Esc` to return to the board inspector or use `Ctrl+K` to export a GLB or generate a printable offline HTML dossier. It includes published checks, both coverage metrics, revision changes, available renders and BOM traceability. Select each file separately in the delivery bundle.
 - **Batch Queue & Tool Doctor**: Multi-project serialized batch regeneration + read-only environment & version detection (SolidCraft / EasyEDA Pro / EasyEDA Std / SolidWorks) with SolidCraft contract self-test.
 
 ---
@@ -98,6 +101,7 @@ flowchart LR
     subgraph Inputs["L0 Input Adapters"]
         A1["EasyEDA Pro<br/>Bridge / Snapshot"]
         A2["KiCad 6/7/8<br/>.kicad_pcb"]
+        A5["Eagle / Fusion<br/>.brd XML"]
         A3["EasyEDA Std<br/>JSON / Package"]
         A4["Generic Package<br/>Gerber+DRL+BOM+PnP"]
     end
@@ -205,6 +209,10 @@ pcba-workbench serve --host 127.0.0.1 --port 8765
 pcba-workbench generate       --project demo --input .\pkg_or_zip --quality fine --feature-tree parametric_tree
 pcba-workbench rebuild        --project demo --input .\pkg_v2_or_zip
 pcba-workbench generate-kicad --project kicad-demo --input .\board.kicad_pcb
+pcba-workbench generate-eagle --project eagle-demo --input .\board.brd --extra-export glb
+pcba-workbench clearance --project demo --hole-keepout-mm 1.0 --json
+pcba-workbench export-glb --project demo
+pcba-workbench export-dossier --project demo --out .\review.html
 pcba-workbench generate-std   --project std-demo   --input .\board.json
 
 # Custom STEP binding, parametric custom builder (B-09) & deterministic verification
@@ -234,6 +242,12 @@ All mutating endpoints (except the CORS-guarded EasyEDA Pro `POST /api/import`) 
 | `GET /api/project/<id>/revisions`, `/api/project/<id>/diff`, `POST /api/project/<id>/section-render` | Revision history, arbitrary snapshot diff & B-Rep section renders |
 | `GET /api/models/cache`, `/api/models/templates`, `POST /api/models/bind-step\|create-parametric\|verify` | Cache inspection, B-09 parametric builder & STEP verification |
 | `POST /api/projects/batch-regenerate`, `GET /api/batches`, `POST /api/project/<id>/export-sld` | Multi-project batch queue & optional SolidWorks COM export |
+| `GET /api/project/<id>/clearance?hole_keepout_mm=1.0` | Checks visible envelopes with saved manual placements. The scene includes the default check in `clearance`. |
+| `POST /api/project/<id>/export-glb`, `POST /api/project/<id>/export-dossier` | Send an empty object to get file metadata and a download URL. The bundle accepts `glb` and `dossier` for existing exports. |
+
+Preview, generate and rebuild accept `adapter="eagle_brd"` for Eagle 6+ and Fusion Electronics XML boards with rectangular or equal-radius rounded Dimension outlines. Missing thickness triggers a warning and defaults to 1.6 mm.
+
+Each publication includes `reports/clearance.md` and `reports/clearance.json`. These advisory checks use visible axis-aligned envelopes, with a default 0.05 mm tolerance for penetration and overhang. Port overhangs are informational. Export the offline HTML dossier again after publishing a new assembly.
 
 ---
 
@@ -262,7 +276,7 @@ pcba-3d-workbench/
 ├── knowledge/                   # Versioned parametric_families.json (v1.4.0)
 ├── evals/cases/phase1-demo/     # Public synthetic exchange packages (v1 & v2)
 ├── adapters/ skills/ workflows/ # Open L0-L3 capability cards
-├── tests/                       # 82 automated unit, API, CAD & WebView2 integration tests
+├── tests/                       # 103 automated unit, API, CAD & WebView2 integration tests
 ├── docs/                        # Requirements, architecture, ADRs & desktop/web guides
 ├── Start-PCBA-Desktop.cmd       # Zero-console Windows launcher
 └── pyproject.toml               # Package metadata (stdlib-only core + optional [desktop])
@@ -278,7 +292,7 @@ pcba-3d-workbench/
 ## Testing
 
 ```powershell
-# Full regression suite (82 tests on Windows with SolidCraft CLI & Edge WebView2)
+# Full regression suite (103 tests on Windows with SolidCraft CLI & Edge WebView2)
 python -m unittest discover -s tests -t . -v
 ```
 

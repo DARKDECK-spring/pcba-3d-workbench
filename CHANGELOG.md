@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-30 — v1.2.0 Wave 9A 与 Wave 9B
+
+### Wave 9B 桌面与本地 Web 界面
+
+- `C` 切换 3D / 2D 干涉、孔安全环和板边悬挑高亮。点击「预检告警」进入「干涉与间隙」，可调整孔安全间隙、重算并按位号聚焦。包络预检与已发布报告分别显示。
+- 板级生成设置支持 GLB，交付物支持快捷导出 GLB、生成离线 HTML 审查册。交付包和 `Ctrl+K` 同步增加入口。
+- 新建及重建向导支持 Eagle / Fusion XML 板文件、默认板厚与样例预览。
+- [新增测试](tests/test_wave9b_ui_clearance_exports.py) 覆盖便携检查和 Windows Edge WebView2 交互，含两种主题、五组视口尺寸、真实预检与导出。[桌面指南](docs/13-desktop-app.md) · [全量回归](docs/20-wave9b-unittest.txt)
+
+### Wave 9A 后端与引擎
+
+- 生成、重建和重新生成时写出干涉、安装孔间隙与板边悬挑预检。场景与 `clearance` 接口按当前保存的位姿计算。包络预警不改变校验结果或厂家精度状态。
+- `export-glb` 将二进制 STL 转为 glTF 2.0，按三角面位置和法线赋予示意材质。`export-dossier` 汇总已发布修订的双覆盖率、预检、校验、差异、渲染和 BOM，可离线打印。
+- B-01 增加 Eagle 6+ / Fusion Electronics XML 板文件的预览、生成与重建。只接受闭合矩形与四等半径圆角矩形，缺少板厚时提示核实。
+- [新增用例](tests/test_wave9a_clearance_glb_eagle.py) 覆盖 15 项便携测试和 1 项 SolidCraft 端到端测试。[全量回归](docs/19-wave9a-unittest.txt)
+
 ## 2026-12-30 — v1.1.0 Wave 7 与 Wave 8
 
 ### Wave 8 桌面与本地 Web 界面

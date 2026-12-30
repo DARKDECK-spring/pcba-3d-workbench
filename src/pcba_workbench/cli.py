@@ -15,9 +15,10 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .adapters.easyeda_std import parse_easyeda_std
-from .adapters.kicad_pcb import parse_kicad_pcb
-from .bridge import JobManager
+from .bridge import JobManager, parse_input
+from .clearance import render_clearance_markdown
+from .exporters.html_dossier import export_html_dossier
+from .workbench_api import export_project_glb, project_clearance
 from .custom_models import (PARAMETRIC_TEMPLATES, bind_custom_step, create_parametric_custom_part,
                             list_custom_models, verify_custom_model)
 from .model_library import list_cached_models, purge_unused_cache
@@ -64,11 +65,22 @@ def build_parser() -> argparse.ArgumentParser:
     kicad.add_argument("--project", required=True)
     kicad.add_argument("--input", required=True)
     kicad.add_argument("--default-thickness-mm", type=float, default=1.6)
+    eagle = sub.add_parser("generate-eagle", help="从 Eagle / Fusion Electronics XML .brd 生成")
+    eagle.add_argument("--project", required=True)
+    eagle.add_argument("--input", required=True)
+    eagle.add_argument("--default-thickness-mm", type=float, default=1.6)
+    clearance = sub.add_parser("clearance", help="按当前临时摆放预检干涉、安装孔间隙与板边悬挑")
+    clearance.add_argument("--hole-keepout-mm", type=float, default=1.0)
+    glb = sub.add_parser("export-glb", help="从已发布 STL 导出 glTF 2.0 二进制模型")
+    dossier = sub.add_parser("export-dossier", help="导出离线可打印 HTML 工程审查册")
+    dossier.add_argument("--out", help="输出 HTML 文件路径")
+    for command in (clearance, glb, dossier):
+        command.add_argument("--project", required=True)
     batch = sub.add_parser("batch-regenerate", help="按顺序重新生成现有项目")
     batch.add_argument("--projects", nargs="+", required=True)
     sld = sub.add_parser("export-sld", help="使用本机 SolidWorks COM 导出原生装配体和零件")
     sld.add_argument("--project", required=True)
-    for command in (batch, sld, kicad):
+    for command in (batch, sld, kicad, eagle, clearance, glb, dossier):
         command.add_argument("--json", action="store_true")
     cache = sub.add_parser("cache", help="查看或清理缓存").add_subparsers(dest="action", required=True)
     models = sub.add_parser("model", help="管理外部 STEP").add_subparsers(dest="action", required=True)
@@ -107,7 +119,7 @@ def build_parser() -> argparse.ArgumentParser:
     rs.add_argument("--snapshot", required=True, help="design.json（DesignSnapshot）路径")
     rs.add_argument("--source-dir", required=True, help="作为溯源副本保留的源目录（如 pcb3-eda-collected）")
 
-    for command in (g, gs, r, rs, std, kicad, batch):
+    for command in (g, gs, r, rs, std, kicad, eagle, batch):
         command.add_argument("--feature-tree", choices=("closed_solid", "parametric_tree"))
         command.add_argument("--quality", choices=("standard", "fine", "finest"))
         command.add_argument("--extra-export", action="append", choices=sorted(EXTRA_FORMATS))
@@ -232,6 +244,18 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command in ("cache", "model"):
             return _library_command(args)
+        if args.command in ("clearance", "export-glb", "export-dossier"):
+            if args.command == "clearance":
+                result = project_clearance(args.workspace, args.project, args.hole_keepout_mm)
+            elif args.command == "export-glb":
+                result = export_project_glb(args.workspace, args.project)
+            else:
+                result = export_html_dossier(args.workspace, args.project, args.out)
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            else:
+                print(render_clearance_markdown(result) if args.command == "clearance" else result["path"])
+            return 0
         if args.command == "doctor":
             info = detect_environment(args.workspace, args.smoke, solidcraft_cli=args.solidcraft, lceda_pro=args.lceda_pro)
             if args.json:
@@ -338,9 +362,10 @@ def main(argv: list[str] | None = None) -> int:
                            extra_exports=args.extra_export or [k for k in settings["default_exports"] if k in EXTRA_FORMATS])
         if args.command == "generate":
             result = generate_project(args.workspace, args.project, args.input, solidcraft, args.knowledge, **options)
-        elif args.command in ("generate-std", "generate-kicad"):
-            parse = parse_kicad_pcb if args.command == "generate-kicad" else parse_easyeda_std
-            snapshot = parse(args.input, default_thickness_mm=args.default_thickness_mm)
+        elif args.command in ("generate-std", "generate-kicad", "generate-eagle"):
+            adapter = {"generate-std": "easyeda_std", "generate-kicad": "kicad_pcb",
+                       "generate-eagle": "eagle_brd"}[args.command]
+            snapshot = parse_input(args.input, adapter, default_thickness_mm=args.default_thickness_mm)
             for warning in snapshot.warnings:
                 print(f"WARN: {warning}", file=sys.stderr)
             result = generate_project_from_snapshot(args.workspace, args.project, snapshot, args.input,
@@ -363,7 +388,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             _print_result(result)
         return 0
-    except WorkbenchError as exc:
+    except (WorkbenchError, OSError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

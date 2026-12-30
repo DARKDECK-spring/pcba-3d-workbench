@@ -22,6 +22,8 @@ from typing import Any, Callable
 from .adapters.exchange_package import parse_package
 from .custom_models import load_custom_bindings, step_digest
 from .adapters.solidcraft_cli import SolidCraftCLI
+from .clearance import analyze_clearance, render_clearance_markdown
+from .exporters.glb import export_stl_to_glb
 from .diffing import diff_snapshots, render_diff_markdown, revision_file
 from .domain import ManualOverride, DesignSnapshot, ModelBinding, utc_now
 from .geometry import (
@@ -46,7 +48,8 @@ DEFAULT_LAYER_SELECTION = {
 DEFAULT_FEATURE_TREE_MODE = "closed_solid"
 DEFAULT_VIEWS = ("iso", "top", "bottom", "front", "left")
 SUPPORTED_VIEWS = {*DEFAULT_VIEWS, "back", "right"}
-EXTRA_FORMATS = {"3mf", "obj"}
+EXTRA_FORMATS = {"3mf", "obj", "glb"}
+PROJECT_ID_RE = re.compile(r"[a-z0-9][a-z0-9-]*")
 Progress = Callable[[str, int, str], None]
 
 
@@ -110,7 +113,23 @@ def slugify(name: str) -> str:
 
 
 def _read_json(path: Path) -> Any:
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def project_path(workspace, pid):
+    """Locate an existing publication for readers and on-demand exporters."""
+    if not PROJECT_ID_RE.fullmatch(pid) or Path(pid).is_reserved():
+        raise ProjectError("非法项目 ID")
+    folder = Path(workspace).resolve() / "projects" / pid
+    baseline = folder / "baseline.json"
+    if folder.resolve() != folder or baseline.resolve() != baseline or not baseline.is_file():
+        raise ProjectError(f"项目不存在或路径非法 {pid}")
+    return folder
+
+
+def published_design(folder, baseline=None):
+    baseline = baseline or _read_json(folder / "baseline.json")
+    return DesignSnapshot.from_dict(_read_json(revision_file(folder, baseline["revision_id"])))
 
 
 def _write_json(path: Path, data: Any) -> None:
@@ -317,6 +336,9 @@ def _run_and_publish(
     coverage = build_coverage(snapshot, bindings)
     write_coverage_reports(stage / "reports", coverage)
     write_missing_unvalidated_reports(stage / "reports", snapshot, bindings)
+    clearance = analyze_clearance(snapshot, bindings, layer_selection=layers, manual_overrides=active)
+    _write_json(stage / "reports/clearance.json", clearance)
+    (stage / "reports/clearance.md").write_text(render_clearance_markdown(clearance), encoding="utf-8")
 
     commands, expected, omissions = build_assembly_commands(
         snapshot.instances, manifests, object_names, snapshot.board.thickness_mm, layers, active)
@@ -367,12 +389,15 @@ def _run_and_publish(
     solid_files = [Path(rel).name for rel in exports.values()]
     results, timings["assembly_seconds"] = _run_script_timed(lambda: solidcraft.run_script(
         Path("model_script.json"), cwd=stage, save=Path("model.sc"),
-        outs=[Path(name) for name in solid_files], quality=export_quality,
+        outs=[Path(name) for name in solid_files if name != "pcba.glb"], quality=export_quality,
         json_out=Path("assembly.run.json"), results=True, quiet=True,
     ))
     if not isinstance(results, list) or len(results) != len(board_commands) + len(commands):
         raise WorkbenchError("SolidCraft 建模命令结果不完整")
     assembly_results = results[len(board_commands):]
+    if "glb" in exports:
+        _, timings["glb_seconds"] = _run_script_timed(lambda: export_stl_to_glb(
+            stage / "pcba.stl", stage / "pcba.glb", board_thickness_mm=snapshot.board.thickness_mm))
     progress("eval", 52, "读回原生模型与 STEP")
     t_eval = time.perf_counter()
     eval_sc = solidcraft.eval_path(stage / "model.sc", stage / "model.eval.json")
@@ -475,6 +500,7 @@ def _run_and_publish(
             (stage / "reports" / f"{stem}.md").write_text(render_diff_markdown(diff), encoding="utf-8")
     files.update({f"reports/{p.name}": f"reports/{p.name}" for p in (stage / "reports").iterdir()})
     optional = {"model/model_script.json", "model/parameters.json", "exports/silkscreen_2d.json"}
+    optional.add("reports/dossier.html")  # An on-demand review belongs to the previous publication.
     # A section preview is tied to the last published geometry and pose settings.
     optional.update(f"renders/{v}.png" for v in SUPPORTED_VIEWS | {"three-view", "section-preview"})
     optional.update(f"exports/pcba.{ext}" for ext in EXTRA_FORMATS)
@@ -503,6 +529,7 @@ def _run_and_publish(
         "reports": {
             "coverage": "reports/coverage.md",
             "validation": "reports/validation.md",
+            "clearance": "reports/clearance.md",
             "missing_unvalidated": "reports/missing-unvalidated.md",
             "diff_latest": "reports/diff-latest.md" if diff is not None else None,
         },

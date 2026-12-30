@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pcba-3d-workbench"
-version = "1.1.0"
+version = "1.2.0"
 description = "Open, local-first PCBA 3D reconstruction desktop workbench"
 requires-python = ">=3.11"
 dependencies = []

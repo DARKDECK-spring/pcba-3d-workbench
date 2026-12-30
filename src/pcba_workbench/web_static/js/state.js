@@ -6,7 +6,7 @@ export const layers = {
 export const state = {
   projects:[], selectedId:null, detail:null, scene:null, selectedInstanceId:null,
   viewportMode:'3d', bottomTab:'bom', layerVisibility:{}, theme:'dark', showGrid:true, isolatedInstanceId:null,
-  templates:null, batches:[],
+  showClearance:true, templates:null, batches:[],
   jobs:[], doctor:{}, cache:null, settings:{}, interactive:false, online:false,
   desktop_mode:false, workspace:'', bridge_port:null
 };

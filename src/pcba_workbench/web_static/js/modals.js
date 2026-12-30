@@ -100,7 +100,8 @@ function wizard(rebuild) {
   const id=s.selectedId, d=rebuild?s.detail:s.settings;
   const overrides=Object.values(d.manual_overrides||{});
   const adapter=rebuild?current()?.source_adapter:'exchange_package';
-  const adapters={exchange_package:'交换包 · 文件夹 / ZIP',easyeda_std:'嘉立创标准版 · JSON / 交换包',kicad_pcb:'KiCad 原生 PCB · .kicad_pcb',snapshot:'EDA 快照 · design.json'};
+  const adapters={exchange_package:'交换包 · 文件夹 / ZIP',easyeda_std:'嘉立创标准版 · JSON / 交换包',
+    kicad_pcb:'KiCad 原生 PCB · .kicad_pcb',eagle_brd:'Eagle / Fusion PCB · .brd (XML)',snapshot:'EDA 快照 · design.json'};
   modal(rebuild?'原地重建 · '+current().name:'新建项目',`${rebuild?
     `<div class="warning-text">重建将以新版 PCB 替换当前装配。${overrides.length?`将丢弃 ${overrides.length} 项临时覆盖（${esc(overrides.map(o=>o.refdes).join('、'))}），并记录到差异报告。`:'当前没有临时覆盖。'}保留厂家 STEP 绑定。</div>`:input('project_name','项目名（含英文或数字）','',true)}
     <h4>01　设计输入</h4><label>输入类型<select name="adapter">${options(adapters,adapter)}</select></label>
@@ -122,7 +123,7 @@ function wizard(rebuild) {
     const type=form.elements.adapter.value;
     $('#preview').replaceChildren();
     $('#source-dir').hidden=type!=='snapshot';
-    $('#thickness').hidden=form.elements.default_thickness_mm.disabled=!['kicad_pcb','easyeda_std'].includes(type);
+    $('#thickness').hidden=form.elements.default_thickness_mm.disabled=!['kicad_pcb','easyeda_std','eagle_brd'].includes(type);
   };
   form.elements.adapter.onchange=reset;
   form.elements.default_thickness_mm.oninput=reset;
@@ -133,7 +134,8 @@ function exportBundle() {
   const id=s.selectedId, kinds=new Set(s.detail.files.map(f=>f.kind));
   modal('导出交付包 · '+current().name,`${pathField('target_dir','目标目录',s.workspace+'/deliveries/'+id+'-'+s.detail.baseline.revision_id,'folder')}
     <small>选择工作台内独立目录。已有同名文件时停止导出。</small><div class="row wrap">
-    ${Object.entries({sc:'SolidCraft .sc',step:'STEP',stl:'STL','3mf':'3MF',obj:'OBJ',renders:'渲染图',reports:'全部报告'}).map(([k,label])=>
+    ${Object.entries({sc:'SolidCraft .sc',step:'STEP',stl:'STL','3mf':'3MF',obj:'OBJ',glb:'GLB (glTF 2.0)',
+      dossier:'HTML 工程审查册',renders:'渲染图',reports:'报告 (MD / CSV / JSON)'}).map(([k,label])=>
       check('include',label+(kinds.has(k)?'':' · 未生成'),kinds.has(k),k)).join('')}</div>
     <h4>${esc('独立导出到项目 exports 目录')}</h4>${sldButton()}
     <small>${esc('迁移原生装配时，请同时复制同目录关联零件。')}</small>`,'导出交付包',async f=>{
@@ -329,21 +331,24 @@ function settings() {
       return pathField(name,l,s.settings[name],'file',false);
     }).join('')}<h4>新项目默认设置</h4>${generationFields(s.settings)}`,s.interactive?'保存设置':null,async f=>{
     const {extra_exports,...opts}=generationOptions(f);
-    const defaults=s.settings.default_exports.slice().filter(x=>!['3mf','obj'].includes(x));
+    const defaults=s.settings.default_exports.filter(x=>!['3mf','obj','glb'].includes(x));
     f.delete('extra_exports');
     const result=await api('/api/settings','PUT',{...Object.fromEntries(f),...opts,default_exports:[...defaults,...extra_exports]});
     s.settings=result.settings;
     await run('doctor');
   });
 }
-const keys={'Ctrl+K':'命令面板','Ctrl+R':'原地重建',F2:'重命名项目','1-6':'3D 视角切换（等轴/俯/底/主/左/右）',F:'聚焦选中器件',G:'切换 3D 网格',I:'孤立查看 / 退出孤立',M:'切换 3D / 2D 测距',X:'切换 3D 实时剖切',Escape:'关闭弹窗或取消选中','?':'快捷键速查'};
+const keys={'Ctrl+K':'命令面板','Ctrl+R':'原地重建',F2:'重命名项目','1-6':'3D 视角切换（等轴/俯/底/主/左/右）',F:'聚焦选中器件',G:'切换 3D 网格',
+  C:'切换干涉高亮 · 基于包络的机械预检',I:'孤立查看 / 退出孤立',M:'切换 3D / 2D 测距',X:'切换 3D 实时剖切',Escape:'关闭弹窗或取消选中','?':'快捷键速查'};
 function palette() {
   const list=[['theme','切换明暗主题'],['doctor','环境自检'],['settings','设置与工具路径'],['reset','复位布局'],['refresh','刷新项目'],['help','快捷键速查']];
   if(s.interactive) list.unshift(['new','新建项目'],['parametric','参数化定制外形'],['batch','批量重新生成']);
   if(s.detail) {
     list.push(['folder','打开目录'],['toggleGrid','切换 3D 网格'],['exitIsolation','退出孤立视图'],
       ['exportSld','导出 SolidWorks .SLDASM',s.selectedId]);
-    if(s.interactive) list.push(['rebuild','原地重建'],['regenerate','重新生成'],['rename','重命名项目'],['export','导出交付包']);
+    list.push(['clearance','干涉与间隙预检'],['toggleClearance','切换干涉高亮']);
+    if(s.interactive) list.push(['rebuild','原地重建'],['regenerate','重新生成'],['rename','重命名项目'],['export','导出交付包'],
+      ['exportGlb','导出 GLB 3D',s.selectedId],['exportDossier','生成 HTML 审查册',s.selectedId]);
   }
   for(const [items,action] of [[modes,'mode'],[tabs,'tab']]) {
     for(const [key,[label]] of Object.entries(items)) list.push([action,label,key]);

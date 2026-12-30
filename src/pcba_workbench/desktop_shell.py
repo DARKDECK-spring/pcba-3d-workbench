@@ -90,7 +90,15 @@ class DesktopBridgeAPI:
 
     def open_path(self, path):
         target = self._path(path)
-        if not target.is_dir() and target.suffix.lower() not in {".sc", ".step", ".stp", ".stl", ".3mf", ".png"}:
+        if target.suffix.lower() == ".html" and target.is_file():
+            # Open only the single published review through the CSP-protected media route.
+            project = target.parent.parent
+            if (project.parent != self._workspace / "projects" or target != project / "reports/dossier.html"
+                    or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", project.name)):
+                raise ValueError("只允许打开项目的工程审查册")
+            os.startfile(f"http://127.0.0.1:{self._port}/media/{project.name}/reports/dossier.html")
+            return True
+        if not target.is_dir() and target.suffix.lower() not in {".sc", ".step", ".stp", ".stl", ".3mf", ".png", ".glb"}:
             raise ValueError("只允许打开模型、渲染图或文件夹")
         os.startfile(str(target))
         return True

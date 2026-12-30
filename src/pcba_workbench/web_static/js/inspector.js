@@ -1,19 +1,19 @@
 import {state as s, on, selected, selectInstance} from './state.js';
-import {api,project,desktopBridge,localPath,loadProject,regenerate} from './api.js';
+import {api,post,project,desktopBridge,localPath,loadProject,regenerate} from './api.js';
 import {$,esc,icon,display,bytes,side,badge,btn,check,options,toast,register,fail,num} from './ui.js';
 
 export function generationFields(data) {
   const extra=data.extra_exports||data.default_exports||[];
   return `<label>特征树<select name="feature_tree_mode">${options({closed_solid:'封闭实体',parametric_tree:'保留参数化特征树'},data.feature_tree_mode)}</select></label>
     <label>导出质量<select name="export_quality">${options({standard:'标准',fine:'精细',finest:'最高'},data.export_quality)}</select></label>
-    <div class="row">扩展格式 <div class="row end">${['3mf','obj'].map(k=>check('extra_exports',k.toUpperCase(),extra.includes(k),k)).join('')}</div></div>`;
+    <div class="row wrap">扩展格式 <div class="row end">${['3mf','obj','glb'].map(k=>check('extra_exports',k.toUpperCase(),extra.includes(k),k)).join('')}</div></div>`;
 }
 export const generationOptions=f=>({feature_tree_mode:f.get('feature_tree_mode'),export_quality:f.get('export_quality'),extra_exports:f.getAll('extra_exports')});
 export const size=(lo,hi)=>lo&&hi?hi.map((v,i)=>num(v-lo[i])).join(' × '):'—';
 const props=values=>`<dl>${Object.entries(values).map(([k,v])=>k==='说明'&&v?`<dt>${k}</dt><dd class="prose">${display(v)}</dd>`:`<dt>${k}</dt><dd>${display(v)}</dd>`).join('')}</dl>`;
 const section=(title,i,body,extra='')=>`<section><h3>${icon(i)}${title}${extra}</h3><div class="inset">${body}</div></section>`;
 function timing(t={}) {
-  const stages={parse:'解析输入',resolve_models:'解析模型',board:'生成板体',assembly:'装配导出',eval:'几何校验',render:'渲染视图'};
+  const stages={parse:'解析输入',resolve_models:'解析模型',board:'生成板体',assembly:'装配导出',glb:'GLB 打包',eval:'几何校验',render:'渲染视图'};
   const total=t.compute_total_wall_seconds;
   let start=0;
   return section('生成耗时','time',Object.entries(stages).map(([k,label])=>{
@@ -37,9 +37,23 @@ export function sldReason() {
   return s.interactive?'':'只读模式';
 }
 export const sldButton=()=>btn('exportSld','导出 SolidWorks .SLDASM','export',s.selectedId,'write','导出 SolidWorks .SLDASM',sldReason());
+function deliveries(d) {
+  const files=d.files.filter(f=>['sc','step','stl','3mf','obj','glb','dossier','sldasm'].includes(f.kind));
+  return files.map(f=>`<div class="row file"><b>${esc(f.name)}</b><small>${bytes(f.bytes)}</small>${fileTools(f.path)}</div>`).join('');
+}
+async function quickExport(id,endpoint) {
+  if(!id||id!==s.selectedId) throw Error('请重新选择导出项目');
+  const detail=s.detail;
+  const result=await post(project(endpoint,id),{});
+  const fresh=await api(project('',id));
+  if(detail!==s.detail) return;
+  Object.assign(detail,{files:fresh.files,downloads:fresh.downloads});
+  const target=$('#deliveries');
+  if(target) target.innerHTML=deliveries(detail);
+  toast('已生成 '+(result.format==='glb'?'pcba.glb':'dossier.html')+' · '+bytes(result.bytes));
+}
 function board(d) {
   const b=d.design.board;
-  const files=d.files.filter(f=>['sc','step','stl','3mf','obj','sldasm'].includes(f.kind));
   return section('板级参数','plane',props({
     '板框 / mm':b.width_mm+' × '+b.height_mm,'板厚 / mm':b.thickness_mm,
     '轮廓':b.corner_radius_mm?'圆角 R'+b.corner_radius_mm:b.outline_kind,'孔数':b.hole_count,
@@ -49,7 +63,12 @@ function board(d) {
     +section('生成设置','settings',`<form id="generation" class="fields">${generationFields(d)}
       ${btn('applySettings','应用并重新生成','run','','primary write')}</form>`)
     +timing(d.baseline.timings)
-    +section('交付物','file',files.map(f=>`<div class="row file"><b>${esc(f.name)}</b><small>${bytes(f.bytes)}</small>${fileTools(f.path)}</div>`).join('')+sldButton());
+    +section('交付物','file',`<div id="deliveries">${deliveries(d)}</div>
+      <div class="quick-exports row wrap">
+      ${btn('exportGlb','导出 GLB 3D','cube',s.selectedId,'write','从已发布 STL 打包 GLB',
+            d.files.some(f=>f.kind==='stl')?'':'缺少已发布 STL')}
+      ${btn('exportDossier','生成 HTML 审查册','file',s.selectedId,'write','使用已发布的板级数据、预检和渲染图')}
+      </div>${sldButton()}`);
 }
 function component(i) {
   const m=i.custom_binding, o=i.override, p=i.effective_pose;
@@ -111,7 +130,16 @@ export function initInspector() {
   on('selectedInstanceId',render);
   register({
     deselect:()=>selectInstance(null),
-    open:path=>desktopBridge.openPath(localPath(path),'/media/'+s.selectedId+'/'+path.split('/').map(encodeURIComponent).join('/')),
+    exportGlb:id=>quickExport(id,'/export-glb'),
+    exportDossier:id=>quickExport(id,'/export-dossier'),
+    open:path=>{
+      const url='/media/'+s.selectedId+'/'+path.split('/').map(encodeURIComponent).join('/');
+      if(path==='reports/dossier.html'&&!window.pywebview?.api) {
+        window.open(url,'_blank','noopener,noreferrer');
+        return;
+      }
+      return desktopBridge.openPath(localPath(path),url);
+    },
     reveal:path=>desktopBridge.revealInExplorer(localPath(path)),
     copy:path=>desktopBridge.copyText(localPath(path)),
     applySettings:()=>regenerate(generationOptions(new FormData($('#generation')))),

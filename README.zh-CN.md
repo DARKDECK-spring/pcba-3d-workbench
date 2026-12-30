@@ -4,7 +4,7 @@
 
 **面向结构配合、干涉检查与改版原地更新的本地优先、轻量化 PCBA 3D 重建桌面工作台**
 
-[![Version](https://img.shields.io/badge/version-1.1.0-2563eb.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.2.0-2563eb.svg)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776ab.svg)](pyproject.toml)
 [![Core Deps](https://img.shields.io/badge/核心依赖-仅标准库-10b981.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-f59e0b.svg)](LICENSE)
@@ -61,6 +61,7 @@
 ### 硬件加速 3D CAD 视口 2.0 与 2D 摆放编辑器
 - **WebGL 3D 专业视口**：
   - 右上角交互式 **3D ViewCube** + **220 ms 缓动平滑相机动画**（`1–6` 视角快捷键、`F` 一键聚焦）。
+  - **基于包络的机械预检**：按 `C` 同步切换 3D 和 2D 的红色干涉区、琥珀色孔安全环与橙色悬挑框。点击「预检告警」或「报告与校验 → 干涉与间隙」，可调整孔安全间隙、重算并按位号定位。重算只更新当前视图，缺失模型不参与，近似件未经厂家精度校验。
   - **真实 3D WebGL 透视毫米地板网格**（5/10 mm 分级 + 世界 X/Y 轴，适配双主题，`G` 键切换）。
   - **着色与投影模式**：实体着色、半透明透视（X-Ray）、线框模式、正交 / 透视投影切换。
   - **60fps GLSL 实时 XYZ 截面剖切**：滑块拖动实时剖开整板 PCBA，剖面边缘高亮标示（`X` 键开关）。
@@ -74,6 +75,7 @@
 ### 多格式 PCB 输入适配
 - **嘉立创EDA专业版一键桥接**（[`extensions/easyeda-pcba3d`](extensions/easyeda-pcba3d/)）：内嵌本机桥接服务（`127.0.0.1:8765`）与 `.eext` 扩展，在 PCB 编辑器中一键发送生成。
 - **KiCad 6 / 7 / 8 原生适配器**（[`kicad_pcb.py`](src/pcba_workbench/adapters/kicad_pcb.py)）：纯标准库 S-expression 解析器，支持矩形与四圆角 `gr_arc` 板框、安装孔、顶/底层 Y 轴换算及 DNP/基准点/测试点自动排除。
+- **Eagle / Fusion Electronics**：新建或重建时选择 `.brd (XML)`，可填默认板厚，预览板框、圆角、安装孔、排除项数量和前五个器件。
 - **嘉立创EDA标准版离线适配器**（[`easyeda_std.py`](src/pcba_workbench/adapters/easyeda_std.py)）：支持标准版 PCB JSON 与导出 CSV/ZIP 包。
 - **通用交换包**（[`exchange_package.py`](src/pcba_workbench/adapters/exchange_package.py)）：支持目录或 `.zip`（Gerber RS-274X + Excellon 钻孔 + CSV/XLSX BOM + 坐标 CSV），向导内置输入预览与自定义列映射。
 
@@ -86,7 +88,8 @@
 ### 原地重建、批量队列与多格式导出
 - **改版原地重建**：保持 `model_project_id`、`model/model.sc` 路径、组件对象名与自定义 STEP 绑定不变；旧版自动留档 `history/`；临时覆盖自动清空并写入 `diff-latest.md`。
 - **图层化选择与特征树开关**：按板体、顶/底层器件、插件引脚、接口端口、可选 2D 丝印灵活控制生成范围；支持 `closed_solid`（默认封闭实体）与可重放 `parametric_tree`（保存 `model_script.json` + `parameters.json`）。
-- **交付物导出**：SolidCraft `.sc`、STEP、STL、可选 3MF / OBJ、可选 **SolidWorks COM 原生 `.SLDASM/.SLDPRT`**（强制校验 OLE2 二进制头 `D0 CF 11 E0 A1 B1 1A E1`，绝不以假后缀冒充）、正交渲染图及 Markdown/CSV/JSON 报告。
+- **交付物导出**：SolidCraft `.sc`、STEP、STL、可选 3MF / OBJ / GLB、可选 **SolidWorks COM 原生 `.SLDASM/.SLDPRT`**（强制校验 OLE2 二进制头 `D0 CF 11 E0 A1 B1 1A E1`，绝不以假后缀冒充）、正交渲染图及 Markdown/CSV/JSON 报告。
+- **板级交付物**：按 `Esc` 返回板级检查器，快捷导出 GLB 3D 或生成单文件离线 HTML 工程审查册。两项也可用 `Ctrl+K` 搜索。审查册包含已发布的预检、双覆盖率、校验、差异、渲染图与 BOM，可直接打印。交付包可单独勾选两种文件。
 - **批量队列与只读环境自检**：支持多项目串行批量重新生成；只读探测本机 SolidCraft / EasyEDA Pro / EasyEDA Std / SolidWorks 版本（绝不启动外部 GUI）并提供 SolidCraft 契约自检。
 
 ---
@@ -98,6 +101,7 @@ flowchart LR
     subgraph Inputs["L0 输入适配器"]
         A1["嘉立创专业版<br/>一键桥接 / 快照"]
         A2["KiCad 6/7/8<br/>.kicad_pcb"]
+        A5["Eagle / Fusion<br/>.brd XML"]
         A3["嘉立创标准版<br/>JSON / 交换包"]
         A4["通用交换包<br/>Gerber+钻孔+BOM+坐标"]
     end
@@ -205,6 +209,10 @@ pcba-workbench serve --host 127.0.0.1 --port 8765
 pcba-workbench generate       --project demo --input .\pkg_or_zip --quality fine --feature-tree parametric_tree
 pcba-workbench rebuild        --project demo --input .\pkg_v2_or_zip
 pcba-workbench generate-kicad --project kicad-demo --input .\board.kicad_pcb
+pcba-workbench generate-eagle --project eagle-demo --input .\board.brd --extra-export glb
+pcba-workbench clearance --project demo --hole-keepout-mm 1.0 --json
+pcba-workbench export-glb --project demo
+pcba-workbench export-dossier --project demo --out .\review.html
 pcba-workbench generate-std   --project std-demo   --input .\board.json
 
 # 厂家 STEP 绑定、B-09 参数化定制与确定性校验
@@ -234,6 +242,12 @@ pcba-workbench export-sld --project demo --json
 | `GET /api/project/<id>/revisions`、`/api/project/<id>/diff`、`POST /api/project/<id>/section-render` | 历史修订、任意两版对比与 B-Rep 剖切渲染 |
 | `GET /api/models/cache`、`/api/models/templates`、`POST /api/models/bind-step\|create-parametric\|verify` | 缓存管理、B-09 参数化建件与 STEP 校验 |
 | `POST /api/projects/batch-regenerate`、`GET /api/batches`、`POST /api/project/<id>/export-sld` | 多项目批量队列与可选 SolidWorks COM 导出 |
+| `GET /api/project/<id>/clearance?hole_keepout_mm=1.0` | 按已保存临时摆放和图层计算包络预警，`scene.clearance` 使用默认间隙 |
+| `POST /api/project/<id>/export-glb`、`POST /api/project/<id>/export-dossier` | 发送空对象，返回文件信息与下载 URL。交付包可按 `glb` 和 `dossier` 选取已生成的文件 |
+
+预览、生成与重建支持 `adapter="eagle_brd"`，输入为 Eagle 6+ 或 Fusion Electronics 的 XML 板文件。板框限 Dimension 层的闭合矩形或四等半径圆角矩形。板厚缺失时会提示核实，默认取 1.6 mm。
+
+发布流程写出 `reports/clearance.md` 和 `reports/clearance.json`。预检只评估可见模型的轴对齐包络。三轴穿透和板边悬挑的默认容差为 0.05 mm，端口悬挑仅作提示。审查册按已发布版本汇总，重新发布后需再次导出。
 
 ---
 
@@ -262,7 +276,7 @@ pcba-3d-workbench/
 ├── knowledge/                   # 版本化参数化器件族规则 parametric_families.json (v1.4.0)
 ├── evals/cases/phase1-demo/     # 公开合成交换包测试样例（v1 / v2）
 ├── adapters/ skills/ workflows/ # 开放 L0–L3 能力卡与工作流定义
-├── tests/                       # 82 项自动化单元测试、API、CAD 与 WebView2 集成测试
+├── tests/                       # 103 项自动化单元测试、API、CAD 与 WebView2 集成测试
 ├── docs/                        # 需求基线、架构文档、ADR 决策记录与使用指南
 ├── Start-PCBA-Desktop.cmd       # Windows 无控制台桌面启动器
 └── pyproject.toml               # 包配置（核心零依赖 + 可选 [desktop] 依赖）
@@ -278,7 +292,7 @@ pcba-3d-workbench/
 ## 运行测试
 
 ```powershell
-# 全量回归测试（Windows + SolidCraft CLI + Edge WebView2，共 82 项）
+# 全量回归测试（Windows + SolidCraft CLI + Edge WebView2，共 103 项）
 python -m unittest discover -s tests -t . -v
 ```
 
