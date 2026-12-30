@@ -1,0 +1,40 @@
+{
+  "name": "pcba3d-workbench-bridge",
+  "uuid": "5c1f2e9ab8d44f7c8e0a2d6b7f9c1a3d",
+  "displayName": "PCBA 3D Workbench 桥接",
+  "description": "一键把当前 EasyEDA PCB 发送到本地 PCBA 3D Workbench，生成并自动保存 STEP、SolidCraft .sc 和 STL 预览。",
+  "version": "0.1.1",
+  "publisher": "local-pcba3d",
+  "engines": {
+    "eda": "^4.1.0"
+  },
+  "license": "MIT",
+  "categories": "PCB",
+  "keywords": ["PCBA", "3D", "STEP", "SolidCraft", "Workbench"],
+  "images": {
+    "logo": "./images/logo.png"
+  },
+  "activationEvents": {},
+  "entry": "./dist/index",
+  "dependentExtensions": {},
+  "headerMenus": {
+    "pcb": [
+      {
+        "id": "pcba3d-workbench",
+        "title": "PCBA 3D 工作台",
+        "menuItems": [
+          {
+            "id": "send-current-pcb",
+            "title": "发送当前 PCB 并生成 STEP + SC…",
+            "registerFn": "sendCurrentPcb"
+          },
+          {
+            "id": "check-workbench",
+            "title": "检查本地工作台连接",
+            "registerFn": "checkWorkbench"
+          }
+        ]
+      }
+    ]
+  }
+}

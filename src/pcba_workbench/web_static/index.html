@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PCBA 3D Workbench · 结构重建工作台</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/app.css">
+  <script type="module" src="/static/app.js"></script>
+</head>
+<body>
+  <div id="app">
+    <header id="commands" class="row"><strong>PCBA 3D Workbench</strong></header>
+    <div id="workspace">
+      <aside id="left" aria-label="项目与装配">
+        <div id="explorer" class="column"></div>
+        <div id="assembly" class="column"></div>
+        <div id="tasks"></div>
+      </aside>
+      <div class="split" data-split="left" role="separator" aria-label="项目区宽度" aria-orientation="vertical"></div>
+      <main>
+        <section id="stage" class="column" aria-label="模型视口">
+          <div id="modes"></div>
+          <div id="notice"></div>
+          <div id="viewport" class="grow"><div class="empty">正在读取本地工作区…</div></div>
+        </section>
+        <div class="split" data-split="bottom" role="separator" aria-label="抽屉高度"></div>
+        <section id="bottom" class="column" aria-label="数据与诊断">
+          <nav id="tabs" class="row"></nav>
+          <div id="drawer" class="column grow"></div>
+        </section>
+      </main>
+      <div class="split" data-split="right" role="separator" aria-label="检查器宽度" aria-orientation="vertical"></div>
+      <aside id="right" class="column" aria-label="属性检查器"></aside>
+    </div>
+    <footer id="status" class="row"></footer>
+  </div>
+  <nav id="context" hidden></nav>
+  <dialog id="modal"><form id="dialog-form" class="column"></form></dialog>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

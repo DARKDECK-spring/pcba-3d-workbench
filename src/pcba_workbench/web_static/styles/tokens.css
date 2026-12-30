@@ -1,0 +1,20 @@
+:root,[data-theme="dark"] {
+  color-scheme:dark;
+  --bg:#0d1117; --dock:#131820; --panel:#1a212c; --input:#222b38; --line:#283344;
+  --fg:#e6edf3; --sub:#8b949e; --blue:#3b82f6; --accent:#7db5ff; --highlight:#69ddff;
+  --verified:#10b981; --sourced:#a78bfa; --approx:#f59e0b; --missing:#ef4444;
+  --sky:#1a2636; --floor:#0e141e; --grid:#a0bde51a; --shadow:#0006;
+}
+[data-theme="light"] {
+  color-scheme:light;
+  --bg:#eef1f5; --dock:#f7f9fc; --panel:#ffffff; --input:#e7edf5; --line:#cdd6e3;
+  --fg:#0f172a; --sub:#475569; --blue:#2563eb; --accent:#185cc4; --highlight:#0060ce;
+  --verified:#047857; --sourced:#6d28d9; --approx:#9a5200; --missing:#c92338;
+  --sky:#ffffff; --floor:#dfe6ee; --grid:#35547c26; --shadow:#1a314a24;
+}
+:root {
+  --wash:color-mix(in srgb,var(--blue) 16%,var(--dock));
+  --rule:1px solid var(--line);
+  --mono:Consolas,"Cascadia Mono","Microsoft YaHei UI",monospace;
+  --text:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+}

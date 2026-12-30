@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "version": "1.4.0",
+  "description": "Phase 1/2 parametric approximation families. Nominal, simplified envelopes for structural review, NOT manufacturer-verified dimensions. Every generated part is marked approx_unverified.",
+  "chip": {
+    "footprint_regex": "^([RC])(0402|0603|0805|1206|1210|2512)$",
+    "packages": {
+      "1206": { "length_mm": 3.2, "width_mm": 1.6, "termination_mm": 0.5, "heights_mm": { "R": 0.55, "C": 1.6 } },
+      "1210": { "length_mm": 3.2, "width_mm": 2.5, "termination_mm": 0.5, "heights_mm": { "R": 0.6, "C": 2.5 } },
+      "2512": { "length_mm": 6.3, "width_mm": 3.2, "termination_mm": 0.6, "heights_mm": { "R": 0.6, "C": 2.5 } },
+      "0402": { "length_mm": 1.0, "width_mm": 0.5, "termination_mm": 0.2, "heights_mm": { "R": 0.35, "C": 0.5 } },
+      "0603": { "length_mm": 1.6, "width_mm": 0.8, "termination_mm": 0.25, "heights_mm": { "R": 0.45, "C": 0.8 } },
+      "0805": { "length_mm": 2.0, "width_mm": 1.25, "termination_mm": 0.3, "heights_mm": { "R": 0.5, "C": 1.0 } }
+    }
+  },
+  "led_chip": {
+    "footprint_regex": "^LED(0402|0603|0805|1206|1210|2512).*",
+    "packages": {
+      "1206": { "length_mm": 3.2, "width_mm": 1.6, "termination_mm": 0.5, "height_mm": 1.1 },
+      "1210": { "length_mm": 3.2, "width_mm": 2.5, "termination_mm": 0.5, "height_mm": 1.1 },
+      "2512": { "length_mm": 6.3, "width_mm": 3.2, "termination_mm": 0.6, "height_mm": 1.5 },
+      "0402": { "length_mm": 1.0, "width_mm": 0.5, "termination_mm": 0.2, "height_mm": 0.5 },
+      "0603": { "length_mm": 1.6, "width_mm": 0.8, "termination_mm": 0.25, "height_mm": 0.7 },
+      "0805": { "length_mm": 2.0, "width_mm": 1.25, "termination_mm": 0.3, "height_mm": 0.8 }
+    }
+  },
+  "qfp": {
+    "footprint_regex": "^(?:LQFP|TQFP|QFP|PQFP)(?=[-_0-9])",
+    "default_height_mm": 1.4
+  },
+  "bga": {
+    "footprint_regex": "^(?:BGA|FBGA|TFBGA|WLCSP)(?=[-_0-9])",
+    "default_height_mm": 1.1
+  },
+  "crystal_smd": {
+    "footprint_regex": "^(?:OSC|XTAL)-SMD(?=[-_0-9])",
+    "default_height_mm": 0.9
+  },
+  "to_pack": {
+    "footprint_regex": "^(TO-?252|DPAK|TO-?263|D2PAK|TO-?220)(?:[-_]|$)",
+    "aliases": {"DPAK": "TO252", "D2PAK": "TO263"},
+    "packages": {
+      "TO252": {"size_x_mm": 6.5, "size_y_mm": 9.98, "height_mm": 2.3},
+      "TO263": {"size_x_mm": 10.16, "size_y_mm": 15.1, "height_mm": 4.4},
+      "TO220": {"size_x_mm": 10, "size_y_mm": 4.4, "height_mm": 15.65, "pin_count": 3,
+                "pin_size_mm": 0.8, "pitch_mm": 2.54, "pin_length_below_mm": 3.5}
+    }
+  },
+  "tact_switch": {
+    "footprint_regex": "^SW-(?:TH|SMD)[-_]",
+    "size_regex": "(?<![\\d.])(6(?:\\.0+)?)[xX×](6(?:\\.0+)?)(?![\\d.])|(?<![\\d.])(3(?:\\.0+)?)[xX×](4(?:\\.0+)?)(?![\\d.])",
+    "default_height_mm": 4.5,
+    "button_height_mm": 1.0
+  },
+  "dual_pin_header": {
+    "footprint_regex": "^HDR-TH_.*?(?<!\\d)2[Xx×](\\d+)",
+    "default_pitch_mm": 2.54, "height_mm": 2.54, "pin_size_mm": 0.64, "pin_length_below_mm": 3.0
+  },
+  "terminal_block": {
+    "footprint_regex": "^CONN-TH_.*(?:KF301|TERM|TB)",
+    "width_mm": 7.6, "height_mm": 10.0, "pin_size_mm": 1.0, "pin_length_below_mm": 3.5
+  },
+  "qfn": {
+    "footprint_regex": "^(?:LQFN|WQFN|VQFN|UQFN|QFN|DFN|WSON|SON)[-_].*",
+    "length_regex": "[-_]L(\\d+(?:\\.\\d+)?)",
+    "width_regex": "[-_]W(\\d+(?:\\.\\d+)?)",
+    "height_regex": "[-_]H(\\d+(?:\\.\\d+)?)",
+    "default_height_mm": 0.9,
+    "description": "QFN/DFN-type packages approximated as a single closed body; length/width parsed from footprint naming when available, height defaults to 0.9 mm unless an _H value is present."
+  },
+  "soic": {
+    "footprint_regex": "^(?:SOIC|SOP|TSSOP|MSOP)[-_].*",
+    "length_regex": "[-_]L(\\d+(?:\\.\\d+)?)",
+    "width_regex": "[-_]W(\\d+(?:\\.\\d+)?)",
+    "height_regex": "[-_]H(\\d+(?:\\.\\d+)?)",
+    "default_height_mm": 1.55,
+    "description": "SOIC/SOP/TSSOP/MSOP approximated as a single body using footprint L/W and a default height; leads not separately modelled yet."
+  },
+  "sot223": {
+    "footprint_regex": "^SOT[-_](?:223|89|23).*",
+    "length_regex": "[-_]L(\\d+(?:\\.\\d+)?)",
+    "width_regex": "[-_]W(\\d+(?:\\.\\d+)?)",
+    "height_regex": "[-_]H(\\d+(?:\\.\\d+)?)",
+    "default_height_mm": 1.6,
+    "description": "SOT packages approximated using footprint L/W and a nominal default height; leads not separately modelled yet."
+  },
+  "smd_diode": {
+    "footprint_regex": "^SM[ABC][-_].*",
+    "length_regex": "[-_]L(\\d+(?:\\.\\d+)?)",
+    "width_regex": "[-_]W(\\d+(?:\\.\\d+)?)",
+    "height_regex": "[-_]H(\\d+(?:\\.\\d+)?)",
+    "default_height_mm": 2.3,
+    "description": "SMA/SMB/SMC diode bodies approximated from footprint L/W with a nominal default height."
+  },
+  "inductor_smd": {
+    "footprint_regex": "^IND-SMD[-_].*",
+    "length_regex": "[-_]L(\\d+(?:\\.\\d+)?)",
+    "width_regex": "[-_]W(\\d+(?:\\.\\d+)?)",
+    "height_regex": "[-_]H(\\d+(?:\\.\\d+)?)",
+    "default_height_mm": 4.0,
+    "description": "SMD power inductors approximated from footprint L/W with a nominal default height (FXL1040 expected ~4.0 mm)."
+  },
+  "smd_cap": {
+    "footprint_regex": "^CAP-SMD_BD(\\d+(?:\\.\\d+)?).*",
+    "default_height_mm": 5.4,
+    "description": "SMD aluminium electrolytic capacitor approximated as a cylinder with diameter BD parsed from footprint and a default height; base plate/polarity detail omitted."
+  },
+  "pin_header": {
+    "footprint_regex": "^HDR-TH_.*",
+    "pin_count_regex": "(\\d+)P",
+    "pitch_regex": "P(\\d+(?:\\.\\d+)?)",
+    "default_pitch_mm": 2.54,
+    "width_mm": 2.50,
+    "end_margin_mm": 0.5,
+    "plastic_height_mm": { "F": 8.5, "L": 8.5, "M": 2.54 },
+    "default_height_mm": 2.54,
+    "pin_blade_xy_mm": [1.6, 0.4],
+    "pin_post_xy_mm": [0.64, 0.64],
+    "pin_length_below_mm": 3.0,
+    "description": "Single-row vertical through-hole pin headers: body length = pins × pitch + 0.5 mm end margin along local X (calibrated against the EDA STEP model of a real 4P header: 10.66 × 2.50 × 8.5 mm), width 2.50 mm, plastic height from F/L (female, 8.5 mm per real U1/U2 descriptions) or M (male, 2.54 mm default); F/L pins are 1.6×0.4 mm blades, M pins 0.64×0.64 mm posts, both protruding 3.0 mm below the seating plane."
+  },
+  "xh_connector": {
+    "footprint_regex": "^CONN-TH_(\\d+)P-P(\\d+(?:\\.\\d+)?).*",
+    "width_mm": 5.71,
+    "height_mm": 7.0,
+    "end_margin_mm": 2.5,
+    "description": "Single-row XH-style through-hole connectors: envelope length = pins × pitch + 2.5 mm end margin along local X (calibrated against the EDA STEP model of the real 7P XH: 20.0 × 5.71 × 7.0 mm above board), width 5.71, height 7.0; leads not separately modelled."
+  },
+  "slide_switch": {
+    "footprint_regex": "^SW-TH_SHOU-HAN_SS12D10G4$",
+    "length_mm": 12.7,
+    "width_mm": 6.7,
+    "housing_height_mm": 5.2,
+    "housing_bottom_above_board_mm": 3.3,
+    "housing_top_above_board_mm": 8.5,
+    "actuator_length_mm": 3.6,
+    "actuator_width_mm": 2.0,
+    "actuator_top_above_board_mm": 12.5,
+    "pin_count": 3,
+    "pin_spacing_mm": 4.8,
+    "pin_xy_mm": 0.8,
+    "pin_length_below_board_mm": 5.0,
+    "description": "SS12D10G4 slide switch rough parametric reconstruction from the overall envelope of the real EasyEDA STEP model (12.7 × 6.7 × 17.5 mm; above-board top 12.5, below-board bottom -5.0): floating housing 12.7×6.7×5.2 from z=3.3..8.5, centred actuator knob 3.6×2.0 from z=8.5..12.5, three 0.8×0.8 pins at x=-4.8/0/+4.8 from z=-5.0 up into the housing. This is a simplified envelope, not manufacturer verified; switch lever/terminal detail omitted."
+  },
+  "xt30": {
+    "footprint_regex": "^CONN-TH_XT30.*",
+    "length_mm": 10.0,
+    "width_mm": 8.0,
+    "height_mm": 10.0,
+    "description": "XT30 board-mount male power connector approximated as a 10 × 8 × 10 mm block; not a manufacturer-accurate housing and mating-face geometry is not modelled."
+  },
+  "usb_c": {
+    "footprint_regex": "^(?:USB[-_ ]?C|TYPE[-_ ]?C|USB_TYPE_C).*",
+    "length_mm": 7.3,
+    "width_mm": 8.94,
+    "height_mm": 3.16,
+    "collar_length_mm": 0.8,
+    "port_direction": "+X",
+    "description": "Generic USB-C receptacle envelope facing +X; not footprint-specific and not verified against any manufacturer drawing."
+  }
+}

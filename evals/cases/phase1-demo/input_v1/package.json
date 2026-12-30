@@ -1,0 +1,5 @@
+{
+  "name": "phase1-demo",
+  "description": "Phase 1 core vertical-slice fixture; all geometry is synthetic/demo data and is not manufacturer-verified.",
+  "board_thickness_mm": 1.6
+}

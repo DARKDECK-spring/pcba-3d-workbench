@@ -1,0 +1,7 @@
+Designator,Quantity,Comment,Footprint,Value,Manufacturer Part,Manufacturer,Supplier Part,Supplier
+"U1",1,"RP2040","LQFN-56_L7.0-W7.0-P0.4-EP","RP2040","RP2040","Raspberry Pi","C2040","LCSC"
+"R1",1,"2.2kΩ","R0402","2.2kΩ","0402WGF2201TCE","UNI-ROYAL","C25879","LCSC"
+"C1",1,"1nF","C0402","1nF","0402B102K500NT","FH(风华)","C1523","LCSC"
+"C2",1,"100nF","C0402","100nF","0402B104K500NT","FH(风华)","C1525","LCSC"
+"J1",1,"USB-C 16P","USB-C-16P","USB-C","TYPE-C-16P","Generic","C165948","LCSC"
+"TP1",1,"Test point","TP-SMD","TP","","","","",""

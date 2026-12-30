@@ -1,0 +1,5 @@
+{
+  "name": "phase1-demo-rev2",
+  "description": "Phase 1 rebuild fixture: R1 moves/rotates, C2 removed, R2 added, one hole moves, board thickness increases to 1.8 mm; synthetic demo data.",
+  "board_thickness_mm": 1.8
+}

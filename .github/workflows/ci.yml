@@ -1,0 +1,44 @@
+name: Offline checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Compile Python
+        run: python -m compileall -q src tests extensions/easyeda-pcba3d/build_eext.py
+      - name: Check every browser module as ES module syntax
+        run: |
+          find src/pcba_workbench/web_static -type f -name '*.js' -print0 |
+            while IFS= read -r -d '' file; do
+              echo "$file"
+              node --check --input-type=module < "$file" || exit 1
+            done
+        shell: bash
+      - name: Verify offline assets over loopback
+        run: |
+          python -m unittest -v \
+            tests.test_wave4_ui_assets.Wave4Tests.test_offline_asset_graph \
+            tests.test_wave8_ui_integration.Wave8Tests.test_offline_files
+      - name: Run portable tests without CAD or desktop tools
+        run: |
+          python -m unittest -v \
+            tests.test_exchange_parser tests.test_easyeda_adapter \
+            tests.test_geometry tests.test_workbench_web \
+            tests.test_wave8_ui_integration.Wave8Tests.test_standard_thickness_preview_and_queue
